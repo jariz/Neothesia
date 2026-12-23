@@ -45,21 +45,7 @@ fn on_midi_file_loaded(
 }
 
 async fn open_midi_file_picker_fut(dir: Option<PathBuf>) -> Option<(midi_file::MidiFile, PathBuf)> {
-    let mut dialog =
-        rfd::AsyncFileDialog::new().add_filter("midi", &["mid", "midi", "MID", "MIDI"]);
-
-    if let Some(dir) = dir {
-        dialog = dialog.set_directory(dir);
-    }
-
-    let file = dialog.pick_file().await;
-
-    if let Some(file) = file {
-        load_midi_file(file.path().to_path_buf()).await
-    } else {
-        log::info!("User canceled dialog");
-        None
-    }
+    load_midi_file(crate::platform::pick_midi(dir).await?).await
 }
 
 async fn load_midi_file(path: PathBuf) -> Option<(midi_file::MidiFile, PathBuf)> {

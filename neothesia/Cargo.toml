@@ -15,7 +15,6 @@ fluid-synth = ["fluidlite"]
 thiserror.workspace = true
 pollster.workspace = true
 log.workspace = true
-env_logger.workspace = true
 wgpu.workspace = true
 wgpu-jumpstart.workspace = true
 neothesia-core.workspace = true
@@ -31,7 +30,6 @@ anyhow.workspace = true
 bytes.workspace = true
 lilt.workspace = true
 winit.workspace = true
-rfd.workspace = true
 
 cpal.workspace = true
 fluidlite = { workspace = true, optional = true }
@@ -41,6 +39,14 @@ profiling.workspace = true
 puffin = { workspace = true, optional = true }
 puffin_http = { workspace = true, optional = true }
 piano-layout.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+env_logger.workspace = true
+rfd.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }
+android_logger = "0.15"
 
 [[bin]]
 name = "neothesia"

@@ -1,16 +1,19 @@
-use std::{ops::RangeInclusive, path::PathBuf};
+use std::ops::RangeInclusive;
 
 use crate::{
     context::Context,
     locals,
-    scene::menu_scene::{MsgFn, icons, neo_btn_icon, on_async},
-    utils::BoxFuture,
+    scene::menu_scene::{icons, neo_btn_icon},
 };
 use neothesia_core::config::NoteNaming;
 use nuon::TextAlign;
 use piano_layout::Key;
 
-use super::UiState;
+#[cfg(not(target_os = "android"))]
+use {
+    super::{MsgFn, UiState, on_async},
+    crate::utils::BoxFuture,
+};
 
 #[derive(Default, Debug, Clone)]
 pub enum RangeDetection {
@@ -574,6 +577,7 @@ impl super::MenuScene {
         if is_synth {
             spacer(ui);
 
+            #[cfg(not(target_os = "android"))]
             nuon::settings_row()
                 .title(locals::settings::soundfont())
                 .subtitle(
@@ -925,27 +929,13 @@ pub fn update_range_end(
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn open_soundfont_picker(data: &mut UiState) -> BoxFuture<MsgFn> {
     data.is_loading = true;
-    on_async(open_sondfont_picker_fut(), |res, data, ctx| {
+    on_async(crate::platform::pick_soundfont(), |res, data, ctx| {
         if let Some(font) = res {
             ctx.config.set_soundfont_path(Some(font.clone()));
         }
         data.is_loading = false;
     })
-}
-
-async fn open_sondfont_picker_fut() -> Option<PathBuf> {
-    let file = rfd::AsyncFileDialog::new()
-        .add_filter("SoundFont2", &["sf2"])
-        .pick_file()
-        .await;
-
-    if let Some(file) = file.as_ref() {
-        log::info!("Font path = {:?}", file.path());
-    } else {
-        log::info!("User canceled dialog");
-    }
-
-    file.map(|f| f.path().to_owned())
 }

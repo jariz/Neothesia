@@ -1,13 +1,28 @@
-use std::{env, path::PathBuf};
+use std::path::PathBuf;
 
+#[cfg(target_os = "android")]
+static ANDROID_DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_android_data_dir(dir: PathBuf) {
+    let _ = ANDROID_DATA.set(dir);
+}
+
+#[cfg(target_os = "android")]
+pub fn android_data_dir() -> Option<&'static std::path::Path> {
+    ANDROID_DATA.get().map(PathBuf::as_path)
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn home() -> Option<PathBuf> {
-    env::var_os("HOME")
+    std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
 }
 
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn xdg_config() -> Option<PathBuf> {
-    env::var_os("XDG_CONFIG_HOME")
+    std::env::var_os("XDG_CONFIG_HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
         .map(|p| p.join("neothesia"))
@@ -15,7 +30,10 @@ fn xdg_config() -> Option<PathBuf> {
 }
 
 pub fn default_sf2() -> Option<PathBuf> {
-    #[cfg(all(target_family = "unix", not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    return Some(android_data_dir()?.join("default.sf2")).filter(|p| p.exists());
+
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
         if let Some(path) = xdg_config().map(|p| p.join("default.sf2"))
             && path.exists()
@@ -55,7 +73,10 @@ pub fn default_sf2() -> Option<PathBuf> {
 }
 
 pub fn settings_ron() -> Option<PathBuf> {
-    #[cfg(all(target_family = "unix", not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    return Some(android_data_dir()?.join("settings.ron"));
+
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     return xdg_config().map(|p| p.join("settings.ron"));
 
     #[cfg(target_os = "windows")]
@@ -68,7 +89,7 @@ pub fn settings_ron() -> Option<PathBuf> {
 /// File next to the executable
 #[cfg(target_os = "windows")]
 fn exe_dir_file(name: &str) -> Option<PathBuf> {
-    Some(env::current_exe().ok()?.parent()?.join(name))
+    Some(std::env::current_exe().ok()?.parent()?.join(name))
 }
 
 #[cfg(target_os = "macos")]

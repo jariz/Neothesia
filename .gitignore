@@ -7,3 +7,8 @@ node_modules
 
 # nix build output path
 /result
+
+/android/.gradle/
+/android/.idea/
+/android/local.properties
+/android/**/build/

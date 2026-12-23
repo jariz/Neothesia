@@ -56,6 +56,9 @@ impl Gpu {
 
         let mut state_machine = FallbackStateMachine::DefaultOrEnv;
         let mut desc = wgpu::InstanceDescriptor::new_with_display_handle_from_env(display());
+        // Android 16's emulator driver crashes in vkSetDebugUtilsObjectNameEXT.
+        #[cfg(target_os = "android")]
+        desc.flags.remove(wgpu::InstanceFlags::DEBUG);
 
         let (gpu, surface) = loop {
             let res = Self::try_init(

@@ -46,6 +46,17 @@ pub mod menu {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn select_file() -> String {
+        match LOCAL.as_str() {
+            "pl" => "Wczytaj przykładowy MIDI".into(),
+            "de" => "Demo-MIDI laden".into(),
+            "zh" => "加载示例 MIDI".into(),
+            _ => "Load demo MIDI".into(),
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub fn select_file() -> String {
         match LOCAL.as_str() {
             "pl" => "Wybierz plik".into(),
@@ -397,6 +408,7 @@ pub mod settings {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn soundfont() -> String {
         match LOCAL.as_str() {
             "pl" => "SoundFont".into(),
@@ -406,6 +418,7 @@ pub mod settings {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn select_file() -> String {
         match LOCAL.as_str() {
             "pl" => "Wybierz plik".into(),

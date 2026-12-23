@@ -521,14 +521,11 @@ fn handle_discard_click(scene: &mut FreeplayScene) {
 }
 
 fn handle_save_click(scene: &mut FreeplayScene, ctx: &Context) {
-    let mut dialog = rfd::AsyncFileDialog::new()
-        .add_filter("midi", &["mid", "midi"])
-        .set_file_name("freeplay-recording.mid");
-
-    // TODO: `last_opened_song` is wrong in this context
-    if let Some(path) = ctx.config.last_opened_song().and_then(|path| path.parent()) {
-        dialog = dialog.set_directory(path);
-    }
+    let dir = ctx
+        .config
+        .last_opened_song()
+        .and_then(|path| path.parent())
+        .map(|p| p.to_owned());
 
     let smf = match scene.recorder.as_smf() {
         Ok(smf) => smf.clone(),
@@ -538,22 +535,23 @@ fn handle_save_click(scene: &mut FreeplayScene, ctx: &Context) {
         }
     };
 
-    scene
-        .futures
-        .push(on_async(dialog.save_file(), move |file, state, _ctx| {
+    scene.futures.push(on_async(
+        crate::platform::recording_path(dir),
+        move |file, state, _ctx| {
             let Some(file) = file else {
                 return;
             };
 
-            match smf.save(file.path()) {
+            match smf.save(&file) {
                 Ok(()) => {
-                    state.recorder_status = RecorderStatus::Saved(file.path().to_owned());
+                    state.recorder_status = RecorderStatus::Saved(file);
                 }
                 Err(_) => {
                     state.recorder_status = RecorderStatus::Error(RecorderError::Write);
                 }
             }
-        }));
+        },
+    ));
 }
 
 fn stop_recording(scene: &mut FreeplayScene, ctx: &Context) -> Result<(), RecorderError> {
