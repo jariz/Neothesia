@@ -6,6 +6,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <activity
             android:name=".NeothesiaActivity"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|density|uiMode"
             android:exported="true">
             <meta-data android:name="android.app.lib_name" android:value="neothesia" />

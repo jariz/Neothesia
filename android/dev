@@ -23,5 +23,6 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/../target/android}"
 ./gradlew :app:assembleDebug "-Pabis=${ABIS:-arm64-v8a}"
 if [ "${1:-run}" = run ]; then
     adb install -r app/build/outputs/apk/debug/app-debug.apk
-    adb shell am start -W -n com.github.polymeilex.neothesia/.NeothesiaActivity
+    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+        -n com.github.polymeilex.neothesia/.NeothesiaActivity
 fi
