@@ -9,7 +9,7 @@ wgpu renderer and MIDI engine. A `NativeActivity` hosts the window. Android
 Start the ARM64 tablet in one terminal:
 
 ```sh
-~/Library/Android/sdk/emulator/emulator -avd Neothesia_Tablet -no-audio
+~/Library/Android/sdk/emulator/emulator -avd Neothesia_Tablet
 ```
 
 Once Android has booted, open `android/` in Android Studio and press **Run**,
@@ -26,8 +26,6 @@ uses `test.mid` and `default.sf2` from the repository. Recordings go to
 app-private storage. The Android document picker and external MIDI device
 testing are still pending.
 
-`-no-audio` works around a CoreAudio hang on macOS with Emulator 37.3.10.
-Omit it for sound on unaffected hosts. It has no effect on the APK.
 With multiple devices connected, select the target in Android Studio.
 
 ## Toolchain for a new machine
