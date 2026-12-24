@@ -1,5 +1,12 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application") version "8.13.2"
+    id("org.jetbrains.kotlin.android") version "2.3.21"
+}
+
+kotlin {
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
 val minApi = 29
