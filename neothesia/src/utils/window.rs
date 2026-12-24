@@ -69,8 +69,6 @@ pub struct WindowState {
     pub cursor_physical_position: PhysicalPosition<f64>,
     pub cursor_logical_position: LogicalPosition<f32>,
 
-    pub focused: bool,
-
     pub modifiers_state: ModifiersState,
     pub left_mouse_btn: bool,
     pub right_mouse_btn: bool,
@@ -95,8 +93,6 @@ impl WindowState {
 
             cursor_physical_position,
             cursor_logical_position,
-
-            focused: false,
 
             modifiers_state: ModifiersState::default(),
             left_mouse_btn: false,
@@ -162,9 +158,6 @@ impl WindowState {
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor_physical_position = *position;
                 self.cursor_logical_position = position.to_logical(self.scale_factor);
-            }
-            WindowEvent::Focused(f) => {
-                self.focused = *f;
             }
             WindowEvent::ModifiersChanged(state) => {
                 self.modifiers_state = state.state();

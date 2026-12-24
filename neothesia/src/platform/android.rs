@@ -33,6 +33,20 @@ use crate::{
 static EVENTS: OnceLock<EventLoopProxy<NeothesiaEvent>> = OnceLock::new();
 // A VIEW launch can arrive before android_main has even created the event loop.
 static OPEN_MIDI: AtomicBool = AtomicBool::new(false);
+static FOREGROUND: AtomicBool = AtomicBool::new(false);
+
+pub fn is_foreground() -> bool {
+    FOREGROUND.load(Ordering::Acquire)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_setForeground(
+    _env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+    foreground: jni::sys::jboolean,
+) {
+    FOREGROUND.store(foreground, Ordering::Release);
+}
 
 // Insets can arrive before the first surface, or change without a resize on a 180° turn.
 static PENDING_INSETS: Mutex<Option<DisplayInsets>> = Mutex::new(None);

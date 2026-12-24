@@ -214,7 +214,7 @@ impl Neothesia {
             }
             NeothesiaEvent::MidiInput { channel, message } => {
                 #[cfg(target_os = "android")]
-                if self.surface.is_none() || !self.context.window_state.focused {
+                if self.surface.is_none() || !platform::is_foreground() {
                     return;
                 }
                 // Apply user velocity range
@@ -252,7 +252,7 @@ impl Neothesia {
             self.android.check_incoming(&mut self.context);
             self.android.set_audio_focus(
                 &self.context,
-                self.context.window_state.focused && self.game_scene.needs_audio_focus(),
+                platform::is_foreground() && self.game_scene.needs_audio_focus(),
             );
         }
     }

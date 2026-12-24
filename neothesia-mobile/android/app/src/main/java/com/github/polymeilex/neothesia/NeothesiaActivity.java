@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class NeothesiaActivity extends NativeActivity {
     private static native void requestBack();
     private static native void interruptPlayback();
+    private static native void setForeground(boolean foreground);
     private static native void requestOpenMidi();
     private static native void updateInsets(int top, int bottom, int left, int right,
             int leftDepth, int leftStart, int leftEnd, int rightDepth, int rightStart, int rightEnd,
@@ -108,6 +109,13 @@ public final class NeothesiaActivity extends NativeActivity {
             incomingMidi.set(uri);
             requestOpenMidi();
         }
+    }
+
+    @Override
+    public void onTopResumedActivityChanged(boolean topResumed) {
+        super.onTopResumedActivityChanged(topResumed);
+        // A floating MIDI keyboard can own window focus while we remain the foreground activity.
+        setForeground(topResumed);
     }
 
     @Override
