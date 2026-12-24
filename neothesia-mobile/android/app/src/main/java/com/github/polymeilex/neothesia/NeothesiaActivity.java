@@ -3,6 +3,8 @@ package com.github.polymeilex.neothesia;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Insets;
+import android.graphics.Rect;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -10,6 +12,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.DisplayCutout;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -31,6 +35,9 @@ public final class NeothesiaActivity extends NativeActivity {
     private static native void requestBack();
     private static native void interruptPlayback();
     private static native void requestOpenMidi();
+    private static native void updateInsets(int top, int bottom, int left, int right,
+            int leftDepth, int leftStart, int leftEnd, int rightDepth, int rightStart, int rightEnd,
+            int topLeftRadius, int topRightRadius);
     private final AtomicReference<Uri> incomingMidi = new AtomicReference<>();
     private final AudioFocusRequest audioFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder()
@@ -51,10 +58,41 @@ public final class NeothesiaActivity extends NativeActivity {
         }
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setAttributes(params);
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            reportInsets(insets);
+            return view.onApplyWindowInsets(insets);
+        });
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, NeothesiaActivity::requestBack);
         }
+    }
+
+    // Keep the side cutouts' vertical bounds: a camera halfway down the display
+    // shouldn't take space away from either the piano or the playback buttons.
+    private static void reportInsets(WindowInsets insets) {
+        DisplayCutout cutout = insets.getDisplayCutout();
+        Rect left = cutout == null ? new Rect() : cutout.getBoundingRectLeft();
+        Rect right = cutout == null ? new Rect() : cutout.getBoundingRectRight();
+        Insets curved = cutout != null && Build.VERSION.SDK_INT >= 30
+                ? cutout.getWaterfallInsets() : Insets.NONE;
+        int topLeft = 0, topRight = 0;
+        if (Build.VERSION.SDK_INT >= 31) {
+            RoundedCorner l = insets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
+            RoundedCorner r = insets.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT);
+            if (l != null) topLeft = l.getRadius();
+            if (r != null) topRight = r.getRadius();
+        }
+        updateInsets(cutout == null ? 0 : cutout.getSafeInsetTop(),
+                cutout == null ? 0 : cutout.getSafeInsetBottom(), curved.left, curved.right,
+                cutout == null ? 0 : cutout.getSafeInsetLeft(), left.top, left.bottom,
+                cutout == null ? 0 : cutout.getSafeInsetRight(), right.top, right.bottom,
+                topLeft, topRight);
     }
 
     @Override

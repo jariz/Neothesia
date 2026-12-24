@@ -13,43 +13,45 @@ pub const CARD_W: f32 = 344.0;
 pub const CARD_H: f32 = 126.0;
 
 impl super::MenuScene {
-    pub fn tracks_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui) {
-        let win_w = ctx.window_state.logical_size.width;
-        let win_h = ctx.window_state.logical_size.height;
+    pub(super) fn tracks_page_ui(
+        &mut self,
+        ctx: &mut Context,
+        ui: &mut nuon::Ui,
+        layout: super::MenuLayout,
+    ) {
+        let win_w = layout.size.width;
         let bottom_bar_h = 60.0;
 
-        nuon::translate().x(0.0).y(win_h).build(ui, |ui| {
-            // Bottom Margin
-            nuon::translate().y(-10.0).add_to_current(ui);
+        let footer = layout.footer;
+        nuon::translate()
+            .pos(footer.min_x(), footer.min_y())
+            .build(ui, |ui| {
+                let gap = 10.0;
+                let w = 80.0;
+                let h = bottom_bar_h;
 
-            nuon::translate().y(-bottom_bar_h).add_to_current(ui);
+                nuon::translate().x(0.0).build(ui, |ui| {
+                    nuon::translate().x(gap).add_to_current(ui);
 
-            let gap = 10.0;
-            let w = 80.0;
-            let h = bottom_bar_h;
+                    if neo_btn_icon(ui, w, h, icons::left_arrow_icon()) {
+                        self.state.go_back();
+                    }
 
-            nuon::translate().x(0.0).build(ui, |ui| {
-                nuon::translate().x(gap).add_to_current(ui);
+                    nuon::translate().x(-w - gap).add_to_current(ui);
+                });
 
-                if neo_btn_icon(ui, w, h, icons::left_arrow_icon()) {
-                    self.state.go_back();
-                }
+                nuon::translate().x(footer.width()).build(ui, |ui| {
+                    nuon::translate().x(-w - gap).add_to_current(ui);
 
-                nuon::translate().x(-w - gap).add_to_current(ui);
+                    if neo_btn_icon(ui, w, h, icons::play_icon()) {
+                        state::play(&self.state, ctx);
+                    }
+                });
             });
-
-            nuon::translate().x(win_w).build(ui, |ui| {
-                nuon::translate().x(-w - gap).add_to_current(ui);
-
-                if neo_btn_icon(ui, w, h, icons::play_icon()) {
-                    state::play(&self.state, ctx);
-                }
-            });
-        });
 
         if let Some(song) = self.state.song.as_mut() {
             nuon::scroll("tracks_scroll")
-                .scissor_size(win_w, (win_h - bottom_bar_h).max(0.0))
+                .scissor_size(win_w, footer.min_y().max(0.0))
                 .build(ui, |ui| {
                     let gap = 14.0;
 

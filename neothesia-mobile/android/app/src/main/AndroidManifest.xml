@@ -9,7 +9,7 @@
             android:enableOnBackInvokedCallback="true"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|keyboard|density|uiMode"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|keyboard|density|uiMode|assetsPaths"
             android:exported="true">
             <!-- Android 16 otherwise ignores sensorLandscape on large screens. -->
             <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"

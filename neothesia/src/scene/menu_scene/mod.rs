@@ -32,6 +32,12 @@ use super::{
 
 type MsgFn = Box<dyn FnOnce(&mut UiState, &mut Context)>;
 
+struct MenuLayout {
+    size: nuon::Size,
+    center_x: f32,
+    footer: nuon::Rect,
+}
+
 fn import_file<T, Fut, FN>(data: &mut UiState, future: Fut, apply: FN) -> BoxFuture<MsgFn>
 where
     T: 'static,
@@ -151,12 +157,23 @@ impl MenuScene {
         let mut nuon = std::mem::replace(&mut self.nuon, nuon::Ui::new());
 
         let page = *self.state.current();
-        match page {
-            Page::Exit => self.exit_page_ui(ctx, &mut nuon),
-            Page::Main => self.main_page_ui(ctx, &mut nuon),
-            Page::Settings => self.settings_page_ui(ctx, &mut nuon),
-            Page::TrackSelection => self.tracks_page_ui(ctx, &mut nuon),
-        }
+        let bounds = ctx.window_state.menu_bounds();
+        let layout = MenuLayout {
+            size: bounds.size,
+            center_x: ctx.window_state.logical_size.width / 2.0 - bounds.min_x(),
+            footer: ctx
+                .window_state
+                .footer_bounds(70.0)
+                .translate(-bounds.origin.to_vector()),
+        };
+        nuon::translate()
+            .pos(bounds.min_x(), bounds.min_y())
+            .build(&mut nuon, |ui| match page {
+                Page::Exit => self.exit_page_ui(ctx, ui, bounds.size),
+                Page::Main => self.main_page_ui(ctx, ui, layout),
+                Page::Settings => self.settings_page_ui(ctx, ui, layout),
+                Page::TrackSelection => self.tracks_page_ui(ctx, ui, layout),
+            });
         if self.state.current() != &page {
             self.cancel_input(ctx);
             nuon.cancel_input();
@@ -167,11 +184,10 @@ impl MenuScene {
             .file_error
             .is_some_and(|time| time.elapsed() < Duration::from_secs(4))
         {
-            let size = ctx.window_state.logical_size;
             nuon::layer().overlay(true).build(&mut nuon, |ui| {
-                let width = 400.0_f32.min(size.width);
-                let x = nuon::center_x(size.width, width);
-                let y = size.height - 125.0;
+                let width = 400.0_f32.min(bounds.width());
+                let x = bounds.min_x() + nuon::center_x(bounds.width(), width);
+                let y = bounds.max_y() - 125.0;
                 nuon::quad()
                     .pos(x, y)
                     .size(width, 44.0)
@@ -190,9 +206,8 @@ impl MenuScene {
         self.nuon = nuon;
     }
 
-    fn exit_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui) {
-        let win_w = ctx.window_state.logical_size.width;
-        let win_h = ctx.window_state.logical_size.height;
+    fn exit_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui, size: nuon::Size) {
+        let (win_w, win_h) = size.to_tuple();
 
         let btn_w = 320.0_f32.min((win_w - 25.0) / 2.0);
         let btn_h = 50.0;
@@ -236,9 +251,8 @@ impl MenuScene {
             });
     }
 
-    fn main_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui) {
-        let win_w = ctx.window_state.logical_size.width;
-        let win_h = ctx.window_state.logical_size.height;
+    fn main_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui, layout: MenuLayout) {
+        let (win_w, win_h) = layout.size.to_tuple();
 
         // Keep the entire button stack above the song and playback controls.
         let available = (win_h - 80.0).max(0.0);
@@ -255,7 +269,10 @@ impl MenuScene {
         let logo_w = logo_h * 650.0 / 118.0;
         let top = (win_h / 5.0).min((available - buttons_h - logo_h) * 0.55);
 
-        nuon::translate().x(win_w / 2.0).y(top).build(ui, |ui| {
+        // Keep the logo centered on the screen when the camera changes sides.
+        let half = logo_w.max(w) / 2.0;
+        let center = layout.center_x.clamp(half, win_w - half);
+        nuon::translate().x(center).y(top).build(ui, |ui| {
             nuon::image(self.logo)
                 .x(-logo_w / 2.0)
                 .size(logo_w, logo_h)
@@ -292,64 +309,64 @@ impl MenuScene {
                 });
         });
 
-        nuon::translate().x(0.0).y(win_h).build(ui, |ui| {
-            let gap = 10.0;
-            let btn_w = 80.0;
-            let btn_h = 60.0;
+        let footer = layout.footer;
+        nuon::translate()
+            .pos(footer.min_x(), footer.min_y())
+            .build(ui, |ui| {
+                let gap = 10.0;
+                let btn_w = 80.0;
+                let btn_h = 60.0;
 
-            nuon::translate().y(-gap).add_to_current(ui);
-            nuon::translate().y(-btn_h).add_to_current(ui);
-
-            if let Some(song) = self.state.song() {
-                nuon::label()
-                    .text(&song.file.name)
-                    .size(win_w, 60.0)
-                    .font_size(16.0)
-                    .build(ui);
-            }
-
-            nuon::translate().build(ui, |ui| {
-                nuon::translate().x(gap).add_to_current(ui);
-
-                if neo_btn()
-                    .size(btn_w, btn_h)
-                    .icon(icons::balloon_icon())
-                    .color([100; 3])
-                    .tooltip(locals::menu::freeplay())
-                    .build(ui)
-                {
-                    state::freeplay(&self.state, ctx);
+                if let Some(song) = self.state.song() {
+                    nuon::label()
+                        .text(&song.file.name)
+                        .size(footer.width(), 60.0)
+                        .font_size(16.0)
+                        .build(ui);
                 }
+
+                nuon::translate().build(ui, |ui| {
+                    nuon::translate().x(gap).add_to_current(ui);
+
+                    if neo_btn()
+                        .size(btn_w, btn_h)
+                        .icon(icons::balloon_icon())
+                        .color([100; 3])
+                        .tooltip(locals::menu::freeplay())
+                        .build(ui)
+                    {
+                        state::freeplay(&self.state, ctx);
+                    }
+                });
+
+                if self.state.song().is_none() {
+                    return;
+                }
+
+                nuon::translate().x(footer.width()).build(ui, |ui| {
+                    nuon::translate().x(-btn_w - gap).add_to_current(ui);
+
+                    if neo_btn()
+                        .size(btn_w, btn_h)
+                        .icon(icons::play_icon())
+                        .tooltip(locals::menu::play())
+                        .build(ui)
+                    {
+                        state::play(&self.state, ctx);
+                    }
+
+                    nuon::translate().x(-btn_w - gap).add_to_current(ui);
+
+                    if neo_btn()
+                        .size(btn_w, btn_h)
+                        .icon(icons::note_list_icon())
+                        .tooltip(locals::menu::tracks())
+                        .build(ui)
+                    {
+                        self.state.go_to(Page::TrackSelection);
+                    }
+                });
             });
-
-            if self.state.song().is_none() {
-                return;
-            }
-
-            nuon::translate().x(win_w).build(ui, |ui| {
-                nuon::translate().x(-btn_w - gap).add_to_current(ui);
-
-                if neo_btn()
-                    .size(btn_w, btn_h)
-                    .icon(icons::play_icon())
-                    .tooltip(locals::menu::play())
-                    .build(ui)
-                {
-                    state::play(&self.state, ctx);
-                }
-
-                nuon::translate().x(-btn_w - gap).add_to_current(ui);
-
-                if neo_btn()
-                    .size(btn_w, btn_h)
-                    .icon(icons::note_list_icon())
-                    .tooltip(locals::menu::tracks())
-                    .build(ui)
-                {
-                    self.state.go_to(Page::TrackSelection);
-                }
-            });
-        });
     }
 }
 

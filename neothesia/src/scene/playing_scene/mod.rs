@@ -195,7 +195,9 @@ impl PlayingScene {
 
         self.player.time_without_lead_in() + ctx.config.animation_offset()
     }
+}
 
+impl Scene for PlayingScene {
     #[profiling::function]
     fn resize(&mut self, ctx: &mut Context) {
         self.keyboard.resize(ctx);
@@ -209,9 +211,7 @@ impl PlayingScene {
         self.waterfall
             .resize(&ctx.config, self.keyboard.layout().clone());
     }
-}
 
-impl Scene for PlayingScene {
     #[cfg(target_os = "android")]
     fn interrupt(&mut self, _ctx: &Context) {
         self.rewind_controller = RewindController::None;
@@ -346,17 +346,15 @@ impl Scene for PlayingScene {
         match event {
             WindowEvent::Touch(t) if t.phase == winit::event::TouchPhase::Started => {
                 let pos = t.location.to_logical::<f32>(ctx.window_state.scale_factor);
-                self.top_bar.touch_visible = Some(pos.y < 85.0 || !self.top_bar.is_expanded);
+                let bar = ctx.window_state.toolbar_bounds(75.0);
+                self.top_bar.touch_visible =
+                    Some(pos.y < bar.max_y() + 10.0 || !self.top_bar.is_expanded);
             }
             WindowEvent::CursorMoved { .. } => self.top_bar.touch_visible = None,
             WindowEvent::Focused(false) if self.rewind_controller.is_mouse_rewinding() => {
                 self.rewind_controller.stop_rewind(&mut self.player);
             }
             _ => {}
-        }
-
-        if event.window_resized() || event.scale_factor_changed() {
-            self.resize(ctx)
         }
 
         super::handle_nuon_window_event(&mut self.nuon, event, ctx);

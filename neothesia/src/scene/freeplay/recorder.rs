@@ -286,9 +286,12 @@ fn duration_to_ticks(duration: Duration) -> u32 {
 pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
     let top_bar_height = 30.0;
 
-    let width = ctx.window_state.logical_size.width;
-
     let available = scene.preview.is_some();
+    let bar = ctx
+        .window_state
+        .toolbar_bounds(if available { 75.0 } else { top_bar_height });
+    let width = bar.width();
+    let window_width = ctx.window_state.logical_size.width;
 
     let is_paused = scene
         .preview
@@ -316,10 +319,13 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
 
     nuon::translate().build(&mut scene.nuon, |ui| {
         nuon::quad()
-            .size(width, top_bar_height)
+            .size(window_width, bar.max_y())
             .color([37, 35, 42])
             .build(ui);
 
+        nuon::translate()
+            .pos(bar.min_x(), bar.min_y())
+            .add_to_current(ui);
         nuon::translate().build(ui, |ui| {
             if nuon::button()
                 .size(30.0, 30.0)
@@ -436,10 +442,9 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
                     .build(ui);
 
                 if event.is_pressed() {
-                    msg = Msg::Seek(event.local_pos().x);
+                    msg = Msg::Seek((event.local_pos().x / width.max(1.0)).clamp(0.0, 1.0));
                 }
 
-                nuon::quad().size(width, 45.0).color([37, 35, 42]).build(ui);
                 nuon::quad()
                     .size(width * progress, 45.0)
                     .color([56, 145, 255])
@@ -464,8 +469,9 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
 
         // H-separator
         nuon::quad()
+            .x(-bar.min_x())
             .y(top_bar_height)
-            .size(width, 1.0)
+            .size(window_width, 1.0)
             .color([57, 55, 62])
             .build(ui);
     });
@@ -474,8 +480,8 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
         Msg::TogglePlay => {
             toggle_preview_playback(scene);
         }
-        Msg::Seek(x) => {
-            seek_preview(scene, ctx, x);
+        Msg::Seek(percentage) => {
+            seek_preview(scene, percentage);
         }
         Msg::GoBack => {
             scene.go_back(ctx);
@@ -570,13 +576,10 @@ fn stop_recording(scene: &mut FreeplayScene, ctx: &Context) -> Result<(), Record
     Ok(())
 }
 
-fn seek_preview(scene: &mut FreeplayScene, ctx: &Context, x: f32) {
+fn seek_preview(scene: &mut FreeplayScene, percentage: f32) {
     let Some(player) = scene.preview.as_mut().map(|state| &mut state.player) else {
         return;
     };
-
-    let width = ctx.window_state.logical_size.width.max(1.0);
-    let percentage = (x / width).clamp(0.0, 1.0);
 
     player.set_percentage_time(percentage);
     scene.keyboard.reset_notes();

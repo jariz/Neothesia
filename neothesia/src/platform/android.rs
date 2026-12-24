@@ -1,7 +1,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::{
-        OnceLock,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -24,12 +24,62 @@ use crate::{
     NeothesiaEvent,
     context::Context,
     song::{MidiImport, Song, load_midi_file},
-    utils::{BoxFuture, noop_waker_ref},
+    utils::{
+        BoxFuture, noop_waker_ref,
+        window::{DisplayInsets, SideCutout},
+    },
 };
 
 static EVENTS: OnceLock<EventLoopProxy<NeothesiaEvent>> = OnceLock::new();
 // A VIEW launch can arrive before android_main has even created the event loop.
 static OPEN_MIDI: AtomicBool = AtomicBool::new(false);
+
+// Insets can arrive before the first surface, or change without a resize on a 180° turn.
+static PENDING_INSETS: Mutex<Option<DisplayInsets>> = Mutex::new(None);
+
+pub fn take_insets() -> Option<DisplayInsets> {
+    PENDING_INSETS.lock().unwrap().take()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_updateInsets(
+    _env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+    top: i32,
+    bottom: i32,
+    left: i32,
+    right: i32,
+    left_depth: i32,
+    left_start: i32,
+    left_end: i32,
+    right_depth: i32,
+    right_start: i32,
+    right_end: i32,
+    top_left_radius: i32,
+    top_right_radius: i32,
+) {
+    *PENDING_INSETS.lock().unwrap() = Some(DisplayInsets {
+        top,
+        bottom,
+        left,
+        right,
+        top_left_radius,
+        top_right_radius,
+        left_cutout: SideCutout {
+            depth: left_depth,
+            start: left_start,
+            end: left_end,
+        },
+        right_cutout: SideCutout {
+            depth: right_depth,
+            start: right_start,
+            end: right_end,
+        },
+    });
+    if let Some(proxy) = EVENTS.get() {
+        let _ = proxy.send_event(NeothesiaEvent::InsetsChanged);
+    }
+}
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_requestOpenMidi(

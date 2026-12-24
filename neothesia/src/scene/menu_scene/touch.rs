@@ -47,7 +47,9 @@ impl MenuScene {
         let pos = Point::new(location.x, location.y);
         let id = nuon::Id::hash((touch.device_id, touch.id));
         if touch.phase == TouchPhase::Started {
-            let gesture = if pos.x >= window.logical_size.width - nuon::SCROLLBAR_WIDTH {
+            let bounds = window.menu_bounds();
+            let gesture = if bounds.contains(pos) && pos.x >= bounds.max_x() - nuon::SCROLLBAR_WIDTH
+            {
                 self.nuon.touch_start(id, pos);
                 Gesture::Drag
             } else {

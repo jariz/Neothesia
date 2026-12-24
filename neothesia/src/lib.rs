@@ -40,6 +40,8 @@ pub enum NeothesiaEvent {
     Back,
     #[cfg(target_os = "android")]
     Interrupted,
+    #[cfg(target_os = "android")]
+    InsetsChanged,
     MidiInput {
         /// The MIDI channel that this message is associated with.
         channel: u8,
@@ -61,6 +63,10 @@ struct Neothesia {
 
 impl Neothesia {
     fn new(mut context: Context, surface: Surface) -> Self {
+        #[cfg(target_os = "android")]
+        if let Some(insets) = platform::take_insets() {
+            context.window_state.insets = insets;
+        }
         let song = Song::from_env(&context);
         let game_scene = menu_scene::MenuScene::new(&mut context, song);
 
@@ -103,10 +109,12 @@ impl Neothesia {
                 }
 
                 self.context.resize();
+                self.game_scene.resize(&mut self.context);
                 self.context.window.request_redraw();
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 self.context.resize();
+                self.game_scene.resize(&mut self.context);
             }
             WindowEvent::KeyboardInput { .. } => {
                 use winit::keyboard::Key;
@@ -172,6 +180,16 @@ impl Neothesia {
         event: NeothesiaEvent,
     ) {
         match event {
+            #[cfg(target_os = "android")]
+            NeothesiaEvent::InsetsChanged => {
+                if let Some(insets) = platform::take_insets() {
+                    let old = self.context.window_state.keyboard_bounds();
+                    self.context.window_state.insets = insets;
+                    if self.context.window_state.keyboard_bounds() != old {
+                        self.game_scene.resize(&mut self.context);
+                    }
+                }
+            }
             #[cfg(target_os = "android")]
             NeothesiaEvent::Interrupted => self.interrupt(),
             #[cfg(target_os = "android")]

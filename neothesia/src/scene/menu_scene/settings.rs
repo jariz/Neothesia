@@ -350,40 +350,33 @@ impl super::MenuScene {
         }
     }
 
-    pub fn settings_page_ui(&mut self, ctx: &mut Context, ui: &mut nuon::Ui) {
+    pub(super) fn settings_page_ui(
+        &mut self,
+        ctx: &mut Context,
+        ui: &mut nuon::Ui,
+        layout: super::MenuLayout,
+    ) {
         // Establish the selected output/input connection
         super::state::connect_io(&self.state, ctx);
 
-        let win_w = ctx.window_state.logical_size.width;
-        let win_h = ctx.window_state.logical_size.height;
+        let win_w = layout.size.width;
 
         let bottom_bar_h = 60.0;
 
-        nuon::translate().x(0.0).y(win_h).build(ui, |ui| {
-            let padding = 10.0;
-            let w = 80.0;
-            let h = bottom_bar_h;
-
-            // Bottom Margin
-            nuon::translate().y(-padding).add_to_current(ui);
-            nuon::translate().y(-h).add_to_current(ui);
-
-            nuon::translate().x(0.0).build(ui, |ui| {
-                nuon::translate().x(padding).add_to_current(ui);
-
-                if neo_btn_icon(ui, w, h, icons::left_arrow_icon()) {
+        let footer = layout.footer;
+        nuon::translate()
+            .pos(footer.min_x() + 10.0, footer.min_y())
+            .build(ui, |ui| {
+                if neo_btn_icon(ui, 80.0, bottom_bar_h, icons::left_arrow_icon()) {
                     self.state.go_back();
                 }
-
-                nuon::translate().x(-w - padding).add_to_current(ui);
             });
-        });
 
         let margin_top = 40.0;
         let body_w = 650.0_f32.min(win_w - 24.0);
 
         nuon::scroll("settings_scroll")
-            .scissor_size(win_w, (win_h - bottom_bar_h).max(0.0))
+            .scissor_size(win_w, footer.min_y().max(0.0))
             .build(ui, |ui| {
                 nuon::translate()
                     .x(nuon::center_x(win_w, body_w))

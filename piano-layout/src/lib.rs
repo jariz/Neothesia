@@ -15,6 +15,17 @@ pub struct KeyboardLayout {
 }
 
 impl KeyboardLayout {
+    /// Keep key coordinates shared by the piano, note lanes and hit testing.
+    pub fn with_horizontal_padding(mut self, left: f32, right: f32) -> Self {
+        if left != 0.0 {
+            for key in Rc::make_mut(&mut self.keys) {
+                key.x += left;
+            }
+        }
+        self.width += left + right;
+        self
+    }
+
     pub fn from_range(sizing: Sizing, range: KeyboardRange) -> Self {
         let mut keys = Vec::with_capacity(range.count());
 

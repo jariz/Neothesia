@@ -166,17 +166,6 @@ impl FreeplayScene {
             .build(&mut self.nuon);
     }
 
-    fn resize(&mut self, ctx: &mut Context) {
-        self.keyboard.resize(ctx);
-        self.guidelines.set_layout(self.keyboard.layout().clone());
-        self.guidelines.set_pos(*self.keyboard.pos());
-        self.live_waterfall
-            .resize(&ctx.config, self.keyboard.layout().clone());
-        if let Some(preview) = self.preview.as_mut() {
-            preview.resize(&self.keyboard, ctx);
-        }
-    }
-
     fn dispatch_futures(&mut self, ctx: &mut Context) {
         let mut cbs = Vec::new();
         self.futures
@@ -195,6 +184,17 @@ impl FreeplayScene {
 }
 
 impl Scene for FreeplayScene {
+    fn resize(&mut self, ctx: &mut Context) {
+        self.keyboard.resize(ctx);
+        self.guidelines.set_layout(self.keyboard.layout().clone());
+        self.guidelines.set_pos(*self.keyboard.pos());
+        self.live_waterfall
+            .resize(&ctx.config, self.keyboard.layout().clone());
+        if let Some(preview) = self.preview.as_mut() {
+            preview.resize(&self.keyboard, ctx);
+        }
+    }
+
     #[cfg(target_os = "android")]
     fn interrupt(&mut self, ctx: &Context) {
         self.playing_live = false;
@@ -288,10 +288,6 @@ impl Scene for FreeplayScene {
     }
 
     fn window_event(&mut self, ctx: &mut Context, event: &WindowEvent) {
-        if event.window_resized() || event.scale_factor_changed() {
-            self.resize(ctx)
-        }
-
         if event.back_mouse_pressed() || event.key_released(Key::Named(NamedKey::Escape)) {
             self.go_back(ctx);
             return;

@@ -7,7 +7,10 @@ use neothesia_core::{
 };
 use piano_layout::KeyboardRange;
 
-use crate::{config::Config, context::Context, render::KeyboardRenderer, song::SongConfig};
+use crate::{
+    config::Config, context::Context, render::KeyboardRenderer, song::SongConfig,
+    utils::window::WindowState,
+};
 
 pub struct Keyboard {
     renderer: KeyboardRenderer,
@@ -16,30 +19,28 @@ pub struct Keyboard {
 }
 
 fn get_layout(
-    width: f32,
-    height: f32,
+    window: &WindowState,
     range: piano_layout::KeyboardRange,
 ) -> piano_layout::KeyboardLayout {
-    let white_count = range.white_count();
-    let neutral_width = width / white_count as f32;
-    let neutral_height = height * 0.2;
+    let bounds = window.keyboard_bounds();
+    let neutral_width = bounds.width() / range.white_count() as f32;
 
     piano_layout::KeyboardLayout::from_range(
-        piano_layout::Sizing::new(neutral_width, neutral_height),
+        piano_layout::Sizing::new(neutral_width, bounds.height()),
         range,
     )
+    .with_horizontal_padding(bounds.min_x(), window.logical_size.width - bounds.max_x())
 }
 
 impl Keyboard {
     pub fn new(ctx: &Context, song_config: SongConfig) -> Self {
         let layout = get_layout(
-            ctx.window_state.logical_size.width,
-            ctx.window_state.logical_size.height,
+            &ctx.window_state,
             piano_layout::KeyboardRange::new(ctx.config.piano_range()),
         );
 
         let mut renderer = KeyboardRenderer::new(layout);
-        renderer.position_on_bottom_of_parent(ctx.window_state.logical_size.height);
+        renderer.position_on_bottom_of_parent(ctx.window_state.keyboard_bounds().max_y());
         renderer.set_note_naming(ctx.config.keyboard_note_naming());
 
         let v = (255.0 * 0.3) as u8;
@@ -93,14 +94,10 @@ impl Keyboard {
 
     #[profiling::function]
     pub fn resize(&mut self, ctx: &Context) {
-        let keyboard_layout = get_layout(
-            ctx.window_state.logical_size.width,
-            ctx.window_state.logical_size.height,
-            self.renderer.layout().range.clone(),
-        );
+        let keyboard_layout = get_layout(&ctx.window_state, self.renderer.layout().range.clone());
 
         self.set_layout(keyboard_layout.clone());
-        self.position_on_bottom_of_parent(ctx.window_state.logical_size.height);
+        self.position_on_bottom_of_parent(ctx.window_state.keyboard_bounds().max_y());
     }
 
     pub fn update(&mut self, quads: &mut QuadRenderer, brush: &mut TextRenderer) {

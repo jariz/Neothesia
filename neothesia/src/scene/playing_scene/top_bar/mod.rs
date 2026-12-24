@@ -52,7 +52,7 @@ impl TopBar {
 
         let window_state = &ctx.window_state;
 
-        let h = 75.0;
+        let h = window_state.toolbar_bounds(75.0).max_y();
         let is_hovered = window_state.cursor_logical_position.y < h * 1.7;
 
         top_bar.is_expanded = top_bar.touch_visible.unwrap_or(is_hovered)
@@ -121,34 +121,36 @@ impl TopBar {
             });
         }
 
+        let bar = ctx.window_state.toolbar_bounds(75.0);
         nuon::translate()
             .y(this.top_bar.topbar_expand_animation.animate_bool(
-                -75.0 + 5.0,
+                -bar.max_y() + 5.0,
                 0.0,
                 ctx.frame_timestamp,
             ))
             .build(&mut ui, |ui| {
-                Self::panel(this, ctx, ui);
+                Self::panel(this, ctx, ui, bar);
             });
 
         this.nuon = ui;
     }
 
-    fn panel(this: &mut PlayingScene, ctx: &mut Context, ui: &mut nuon::Ui) {
-        let win_w = ctx.window_state.logical_size.width;
-
+    fn panel(this: &mut PlayingScene, ctx: &mut Context, ui: &mut nuon::Ui, bar: nuon::Rect) {
         nuon::quad()
-            .size(win_w, 30.0 + 45.0)
+            .size(ctx.window_state.logical_size.width, bar.max_y())
             .color([37, 35, 42])
             .build(ui);
 
+        nuon::translate()
+            .pos(bar.min_x(), bar.min_y())
+            .add_to_current(ui);
         Self::panel_left(this, ctx, ui);
-        Self::panel_center(this, ctx, ui);
-        Self::panel_right(this, ctx, ui);
+        Self::panel_center(ctx, ui, bar.width());
+        Self::panel_right(this, ui, bar.width());
 
         // ProggressBar
         nuon::translate().y(30.0).build(ui, |ui| {
-            Self::proggress_bar(this, ui, win_w);
+            Self::proggress_bar(this, ui, bar.width());
         });
     }
 
@@ -162,8 +164,7 @@ impl TopBar {
         }
     }
 
-    fn panel_center(_this: &mut PlayingScene, ctx: &mut Context, ui: &mut nuon::Ui) {
-        let win_w = ctx.window_state.logical_size.width;
+    fn panel_center(ctx: &mut Context, ui: &mut nuon::Ui, win_w: f32) {
         let pill_w = 45.0 * 2.0;
 
         nuon::translate()
@@ -210,38 +211,36 @@ impl TopBar {
             });
     }
 
-    fn panel_right(this: &mut PlayingScene, ctx: &mut Context, ui: &mut nuon::Ui) {
-        nuon::translate()
-            .x(ctx.window_state.logical_size.width)
-            .build(ui, |ui| {
-                nuon::translate().x(-30.0).add_to_current(ui);
+    fn panel_right(this: &mut PlayingScene, ui: &mut nuon::Ui, win_w: f32) {
+        nuon::translate().x(win_w).build(ui, |ui| {
+            nuon::translate().x(-30.0).add_to_current(ui);
 
-                if Self::button().icon(icons::repeat_icon()).build(ui) {
-                    this.top_bar.looper_active = !this.top_bar.looper_active;
+            if Self::button().icon(icons::repeat_icon()).build(ui) {
+                this.top_bar.looper_active = !this.top_bar.looper_active;
 
-                    // Looper enabled for the first time
-                    if this.top_bar.looper_active
-                        && this.top_bar.loop_start.is_zero()
-                        && this.top_bar.loop_end.is_zero()
-                    {
-                        this.top_bar.loop_start = this.player.time();
-                        this.top_bar.loop_end = this.player.time() + Duration::from_secs(5);
-                    }
-                }
-
-                nuon::translate().x(-30.0).add_to_current(ui);
-
-                if Self::button()
-                    .icon(if this.player.is_paused() {
-                        icons::play_icon()
-                    } else {
-                        icons::pause_icon()
-                    })
-                    .build(ui)
+                // Looper enabled for the first time
+                if this.top_bar.looper_active
+                    && this.top_bar.loop_start.is_zero()
+                    && this.top_bar.loop_end.is_zero()
                 {
-                    this.player.pause_resume();
+                    this.top_bar.loop_start = this.player.time();
+                    this.top_bar.loop_end = this.player.time() + Duration::from_secs(5);
                 }
-            });
+            }
+
+            nuon::translate().x(-30.0).add_to_current(ui);
+
+            if Self::button()
+                .icon(if this.player.is_paused() {
+                    icons::play_icon()
+                } else {
+                    icons::pause_icon()
+                })
+                .build(ui)
+            {
+                this.player.pause_resume();
+            }
+        });
     }
 
     fn proggress_bar(this: &mut PlayingScene, ui: &mut nuon::Ui, w: f32) {

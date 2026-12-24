@@ -191,6 +191,17 @@ mod tests {
     }
 
     #[test]
+    fn corner_padding_does_not_trigger_the_outer_keys() {
+        let mut area = area();
+        area.layout = area.layout.with_horizontal_padding(25.0, 10.0);
+        let hit = |x| area.note_at(Point::new(x, 145.0));
+        assert_eq!(hit(124.0), None);
+        assert_eq!(hit(130.0), Some(60));
+        assert_eq!(hit(260.0), Some(71));
+        assert_eq!(hit(268.0), None);
+    }
+
+    #[test]
     fn independent_fingers_slide_share_and_cancel() {
         let mut input = PianoInput::default();
         let area = area();
