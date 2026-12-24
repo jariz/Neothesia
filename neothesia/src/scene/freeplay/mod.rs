@@ -13,8 +13,9 @@ use crate::{
     NeothesiaEvent,
     context::Context,
     scene::{
-        MouseToMidiEventState, NuonRenderer, Scene,
+        NuonRenderer, Scene,
         freeplay::recorder::{FreeplayRecorder, Preview, RecorderStatus},
+        piano_input::PianoInput,
         playing_scene::Keyboard,
     },
     song::Song,
@@ -53,7 +54,7 @@ pub struct FreeplayScene {
 
     nuon_renderer: NuonRenderer,
     nuon: nuon::Ui,
-    mouse_to_midi_state: MouseToMidiEventState,
+    piano_input: PianoInput,
     deduced_chord_name: String,
 
     recorder: FreeplayRecorder,
@@ -110,7 +111,7 @@ impl FreeplayScene {
             song,
             nuon_renderer: NuonRenderer::new(ctx),
             nuon: nuon::Ui::new(),
-            mouse_to_midi_state: MouseToMidiEventState::default(),
+            piano_input: PianoInput::default(),
             deduced_chord_name: String::new(),
             recorder: FreeplayRecorder::default(),
             recorder_status: RecorderStatus::default(),
@@ -199,11 +200,12 @@ impl Scene for FreeplayScene {
         self.playing_live = false;
         recorder::interrupt(self, ctx);
         self.keyboard.release_all();
+        self.deduced_chord_name.clear();
         for key in 0..=127 {
             self.live_waterfall.note_off(key);
         }
-        self.mouse_to_midi_state = Default::default();
-        self.nuon = nuon::Ui::new();
+        self.piano_input = Default::default();
+        self.nuon.cancel_input();
     }
 
     #[cfg(target_os = "android")]
@@ -299,14 +301,10 @@ impl Scene for FreeplayScene {
             recorder::toggle_preview_playback(self);
         }
 
-        super::handle_nuon_window_event(&mut self.nuon, event, ctx);
         super::handle_pc_keyboard_to_midi_event(ctx, event);
-        super::handle_mouse_to_midi_event(
-            &mut self.keyboard,
-            &mut self.mouse_to_midi_state,
-            ctx,
-            event,
-        );
+        if !self.piano_input.handle(&self.keyboard, ctx, event) {
+            super::handle_nuon_window_event(&mut self.nuon, event, ctx);
+        }
     }
 
     fn midi_event(&mut self, ctx: &mut Context, channel: u8, message: &MidiMessage) {
@@ -330,7 +328,10 @@ impl Scene for FreeplayScene {
             .connection()
             .midi_event(channel.into(), *message);
 
-        if let MidiMessage::NoteOn { .. } = message {
+        if matches!(
+            message,
+            MidiMessage::NoteOn { .. } | MidiMessage::NoteOff { .. }
+        ) {
             let start = self.keyboard.layout().range.start();
 
             let notes: Vec<u8> = self

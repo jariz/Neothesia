@@ -17,6 +17,7 @@ mod data_store;
 pub mod font_system;
 mod measure;
 mod settings;
+mod touch;
 use data_store::DataStore;
 use measure::TextCache;
 pub use measure::TextLayout;
@@ -324,9 +325,11 @@ pub struct Ui {
     open_popup_is_still_alive: bool,
 
     pointer_pos: Point,
+    touches: touch::Touches,
     pointer_pos_delta: Point,
     scroll_delta: f32,
     pan_delta: f32,
+    pan_origin: Point,
     pub mouse_pressed: bool,
     pub mouse_down: bool,
 
@@ -353,9 +356,11 @@ impl Ui {
             open_popup: None,
             open_popup_is_still_alive: false,
             pointer_pos: Point::new(-1.0, -1.0),
+            touches: Default::default(),
             pointer_pos_delta: Point::new(0.0, 0.0),
             scroll_delta: 0.0,
             pan_delta: 0.0,
+            pan_origin: Point::zero(),
             mouse_pressed: false,
             mouse_down: false,
             translation_stack: TranslationStack::default(),
@@ -413,6 +418,11 @@ impl Ui {
 
     /// A pan moves the scroll container, even over controls that consume wheel input.
     pub fn pan(&mut self, delta: f32) {
+        self.pan_at(self.pointer_pos, delta);
+    }
+
+    pub fn pan_at(&mut self, origin: Point, delta: f32) {
+        self.pan_origin = origin;
         self.pan_delta += delta;
         self.dismiss_popup();
     }
@@ -431,7 +441,16 @@ impl Ui {
         self.mouse_down = false;
     }
 
+    pub fn cancel_input(&mut self) {
+        self.touches = Default::default();
+        self.active = None;
+        self.hovered = None;
+        self.mouse_pressed = false;
+        self.mouse_down = false;
+    }
+
     pub fn done(&mut self) {
+        self.touches.done();
         self.layers.clear();
         self.data.frame_done();
         self.text_cache.frame_done();
@@ -681,7 +700,7 @@ impl Scroll {
 
         let mut state = *ui.data::<ScrollState>(self.id);
         self::layer().scissor_rect(self.rect).build(ui, |ui| {
-            if ui.layers.current().scissor_rect.contains(ui.pointer_pos) {
+            if ui.layers.current().scissor_rect.contains(ui.pan_origin) {
                 state.update(std::mem::take(&mut ui.pan_delta));
             }
             let scroll = state.value();
@@ -724,9 +743,9 @@ impl Scroll {
             };
 
             if res.is_press_start() {
-                state.set_mouse_drag_offset(ui.pointer_pos.y - y);
+                state.set_mouse_drag_offset(res.local_pos().y);
             } else if res.is_pressed() {
-                let y = ui.pointer_pos.y - state.mouse_drag_offset();
+                let y = y + res.local_pos().y - state.mouse_drag_offset();
                 state.set_value(y / mult);
             }
 
@@ -1105,6 +1124,11 @@ impl ClickArea {
     }
 
     fn check(ui: &mut Ui, id: Id, rect: Rect) -> ClickAreaEvent {
+        if ui.active != Some(id)
+            && let Some(event) = ui.touches.check(id, rect, ui.layers.current_scissor_rect())
+        {
+            return event;
+        }
         let mouseover = is_mouseover(ui, rect);
         let local_pos = (ui.pointer_pos - rect.origin).to_point();
 
@@ -1342,10 +1366,10 @@ impl Button {
         }
     }
 
-    fn calc_bg_color(&self, ui: &mut Ui, id: Id) -> Color {
-        if ui.active == Some(id) {
+    fn calc_bg_color(&self, event: ClickAreaEvent) -> Color {
+        if event.is_pressed() {
             self.preseed_color
-        } else if ui.hovered == Some(id) && ui.active.is_none() {
+        } else if event.is_hovered() {
             self.hover_color
         } else {
             self.color
@@ -1356,9 +1380,9 @@ impl Button {
         let rect = Rect::new(ui.translation_stack.translate(self.pos), self.size);
 
         let id = self.gen_id();
-        let clicked = ClickArea::check(ui, id, rect).is_clicked();
-
-        let color = self.calc_bg_color(ui, id);
+        let event = ClickArea::check(ui, id, rect);
+        let clicked = event.is_clicked();
+        let color = self.calc_bg_color(event);
 
         let layer = ui.layers.current_mut();
         layer.quads.push(QuadRenderElement {
@@ -1671,9 +1695,11 @@ impl<'a, ITEM: ToString> Dropdown<'a, ITEM> {
         if clicked {
             ui.open_popup = (!is_open).then_some(self.id);
         } else if is_open
-            && ui.mouse_pressed
-            && !button_rect.contains(ui.pointer_pos)
-            && !list_rect.contains(ui.pointer_pos)
+            && ui
+                .touches
+                .starts()
+                .chain(ui.mouse_pressed.then_some(ui.pointer_pos))
+                .any(|pos| !button_rect.contains(pos) && !list_rect.contains(pos))
         {
             ui.open_popup = None;
         }

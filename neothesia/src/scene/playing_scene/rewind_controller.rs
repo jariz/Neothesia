@@ -1,12 +1,9 @@
 use std::time::Duration;
 
-use winit::{dpi::PhysicalPosition, event::WindowEvent};
+use winit::event::WindowEvent;
 
 use super::MidiPlayer;
-use crate::{
-    context::Context,
-    utils::window::{WindowState, WinitEvent},
-};
+use crate::{context::Context, utils::window::WinitEvent};
 
 pub enum RewindController {
     Keyboard { speed: i64, was_paused: bool },
@@ -75,24 +72,7 @@ impl RewindController {
         }
     }
 
-    pub fn handle_window_event(
-        &mut self,
-        ctx: &mut Context,
-        event: &WindowEvent,
-        player: &mut MidiPlayer,
-    ) {
-        match &event {
-            WindowEvent::KeyboardInput { .. } => {
-                self.handle_keyboard_input(player, event);
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                self.handle_cursor_moved(player, &ctx.window_state, position);
-            }
-            _ => {}
-        }
-    }
-
-    fn handle_keyboard_input(&mut self, player: &mut MidiPlayer, event: &WindowEvent) {
+    pub fn handle_window_event(&mut self, event: &WindowEvent, player: &mut MidiPlayer) {
         use winit::keyboard::{Key, NamedKey};
 
         if event.key_pressed(Key::Named(NamedKey::ArrowLeft)) {
@@ -114,21 +94,6 @@ impl RewindController {
                 || event.key_released(Key::Named(NamedKey::ArrowRight)))
         {
             self.stop_rewind(player);
-        }
-    }
-
-    fn handle_cursor_moved(
-        &mut self,
-        player: &mut MidiPlayer,
-        window_state: &WindowState,
-        position: &PhysicalPosition<f64>,
-    ) {
-        if self.is_mouse_rewinding() {
-            let x = position.to_logical::<f32>(window_state.scale_factor).x;
-            let w = &window_state.logical_size.width;
-
-            let p = x / w;
-            player.set_percentage_time(p);
         }
     }
 }

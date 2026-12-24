@@ -9,7 +9,8 @@ use super::{
 
 pub struct TopBar {
     pub topbar_expand_animation: Animated<bool, Instant>,
-    is_expanded: bool,
+    pub(super) is_expanded: bool,
+    pub(super) touch_visible: Option<bool>,
 
     looper_active: bool,
     loop_start: Duration,
@@ -25,6 +26,7 @@ impl TopBar {
                 .delay(30.0),
 
             is_expanded: false,
+            touch_visible: None,
 
             looper_active: false,
             loop_start: Duration::ZERO,
@@ -53,8 +55,8 @@ impl TopBar {
         let h = 75.0;
         let is_hovered = window_state.cursor_logical_position.y < h * 1.7;
 
-        top_bar.is_expanded =
-            is_hovered || (cfg!(target_os = "android") && scene.player.is_paused());
+        top_bar.is_expanded = top_bar.touch_visible.unwrap_or(is_hovered)
+            || (cfg!(target_os = "android") && scene.player.is_paused());
 
         top_bar
             .topbar_expand_animation
@@ -146,7 +148,7 @@ impl TopBar {
 
         // ProggressBar
         nuon::translate().y(30.0).build(ui, |ui| {
-            Self::proggress_bar(this, ctx, ui);
+            Self::proggress_bar(this, ui, win_w);
         });
     }
 
@@ -242,43 +244,32 @@ impl TopBar {
             });
     }
 
-    fn proggress_bar(this: &mut PlayingScene, ctx: &mut Context, ui: &mut nuon::Ui) {
+    fn proggress_bar(this: &mut PlayingScene, ui: &mut nuon::Ui, w: f32) {
         let h = 45.0;
-        let w = ctx.window_state.logical_size.width;
 
-        let render_looper = Self::proggress_bar_looper(this, ctx, ui, w, h);
+        let render_looper = Self::proggress_bar_looper(this, ui, w, h);
 
-        Self::proggress_bar_bg(this, ctx, ui, w, h);
+        Self::proggress_bar_bg(this, ui, w, h);
 
         render_looper(ui);
     }
 
-    fn proggress_bar_bg(
-        this: &mut PlayingScene,
-        ctx: &mut Context,
-        ui: &mut nuon::Ui,
-        w: f32,
-        h: f32,
-    ) {
+    fn proggress_bar_bg(this: &mut PlayingScene, ui: &mut nuon::Ui, w: f32, h: f32) {
         let progress_w = w * this.player.percentage();
 
-        match nuon::click_area("ProggressBar").size(w, h).build(ui) {
-            nuon::ClickAreaEvent::PressStart { .. } => {
-                if !this.rewind_controller.is_rewinding() {
-                    this.rewind_controller.start_mouse_rewind(&mut this.player);
-
-                    let x = ctx.window_state.cursor_logical_position.x;
-                    let w = ctx.window_state.logical_size.width;
-
-                    let p = x / w;
-                    this.player.set_percentage_time(p);
-                    this.keyboard.reset_notes();
-                }
+        let seek = nuon::click_area("ProggressBar").size(w, h).build(ui);
+        if seek.is_press_start() && !this.rewind_controller.is_rewinding() {
+            this.rewind_controller.start_mouse_rewind(&mut this.player);
+        }
+        if this.rewind_controller.is_mouse_rewinding() {
+            let p = (seek.local_pos().x / w).clamp(0.0, 1.0);
+            if this.player.percentage_to_time(p) != this.player.time() {
+                this.player.set_percentage_time(p);
+                this.keyboard.reset_notes();
             }
-            nuon::ClickAreaEvent::PressEnd { .. } => {
+            if seek.is_press_end() {
                 this.rewind_controller.stop_rewind(&mut this.player);
             }
-            nuon::ClickAreaEvent::Idle { .. } => {}
         }
 
         nuon::quad()
@@ -308,7 +299,6 @@ impl TopBar {
 
     fn proggress_bar_looper<'a>(
         this: &mut PlayingScene,
-        ctx: &mut Context,
         ui: &mut nuon::Ui,
         w: f32,
         h: f32,
@@ -340,9 +330,7 @@ impl TopBar {
         };
 
         if loop_start_ev.is_pressed() {
-            let x = ctx.window_state.cursor_logical_position.x;
-            let w = ctx.window_state.logical_size.width;
-            let p = x / w;
+            let p = ((loop_start + loop_start_ev.local_pos().x) / w).clamp(0.0, 1.0);
 
             if p * w < loop_end - 10.0 {
                 this.top_bar.loop_start = this.player.percentage_to_time(p);
@@ -350,9 +338,7 @@ impl TopBar {
         }
 
         if loop_end_ev.is_pressed() {
-            let x = ctx.window_state.cursor_logical_position.x;
-            let w = ctx.window_state.logical_size.width;
-            let p = x / w;
+            let p = ((loop_end + loop_end_ev.local_pos().x) / w).clamp(0.0, 1.0);
 
             if p * w > loop_start + 10.0 {
                 this.top_bar.loop_end = this.player.percentage_to_time(p);

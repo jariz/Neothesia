@@ -304,7 +304,7 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
 
     enum Msg {
         TogglePlay,
-        Seek,
+        Seek(f32),
         GoBack,
         Record,
         Save,
@@ -436,7 +436,7 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
                     .build(ui);
 
                 if event.is_pressed() {
-                    msg = Msg::Seek;
+                    msg = Msg::Seek(event.local_pos().x);
                 }
 
                 nuon::quad().size(width, 45.0).color([37, 35, 42]).build(ui);
@@ -474,8 +474,8 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
         Msg::TogglePlay => {
             toggle_preview_playback(scene);
         }
-        Msg::Seek => {
-            seek_preview_to_cursor(scene, ctx);
+        Msg::Seek(x) => {
+            seek_preview(scene, ctx, x);
         }
         Msg::GoBack => {
             scene.go_back(ctx);
@@ -570,13 +570,13 @@ fn stop_recording(scene: &mut FreeplayScene, ctx: &Context) -> Result<(), Record
     Ok(())
 }
 
-fn seek_preview_to_cursor(scene: &mut FreeplayScene, ctx: &Context) {
+fn seek_preview(scene: &mut FreeplayScene, ctx: &Context, x: f32) {
     let Some(player) = scene.preview.as_mut().map(|state| &mut state.player) else {
         return;
     };
 
     let width = ctx.window_state.logical_size.width.max(1.0);
-    let percentage = (ctx.window_state.cursor_logical_position.x / width).clamp(0.0, 1.0);
+    let percentage = (x / width).clamp(0.0, 1.0);
 
     player.set_percentage_time(percentage);
     scene.keyboard.reset_notes();

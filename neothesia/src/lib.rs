@@ -22,7 +22,7 @@ use neothesia_core::{config, render};
 use wgpu_jumpstart::{Gpu, Surface, TransformUniform};
 use winit::{
     application::ApplicationHandler,
-    event::{ElementState, MouseButton, TouchPhase, WindowEvent},
+    event::WindowEvent,
     event_loop::{EventLoop, EventLoopProxy},
     keyboard::NamedKey,
 };
@@ -421,45 +421,7 @@ impl ApplicationHandler<NeothesiaEvent> for NeothesiaBootstrap {
             return;
         };
 
-        if let WindowEvent::Touch(touch) = &event {
-            if app.game_scene.touch_event(&app.context, touch) {
-                return;
-            }
-
-            let mut on_event = |event: WindowEvent| {
-                app.window_event(event_loop, window_id, &event);
-            };
-
-            match touch.phase {
-                TouchPhase::Started => {
-                    // Touch might happen anywhere on the screen, so send moved event
-                    on_event(WindowEvent::CursorMoved {
-                        device_id: touch.device_id,
-                        position: touch.location,
-                    });
-                    on_event(WindowEvent::MouseInput {
-                        device_id: touch.device_id,
-                        state: ElementState::Pressed,
-                        button: MouseButton::Left,
-                    });
-                }
-                TouchPhase::Ended | TouchPhase::Cancelled => {
-                    on_event(WindowEvent::MouseInput {
-                        device_id: touch.device_id,
-                        state: ElementState::Released,
-                        button: MouseButton::Left,
-                    });
-                }
-                TouchPhase::Moved => {
-                    on_event(WindowEvent::CursorMoved {
-                        device_id: touch.device_id,
-                        position: touch.location,
-                    });
-                }
-            }
-        } else {
-            app.window_event(event_loop, window_id, &event)
-        }
+        app.window_event(event_loop, window_id, &event)
     }
 
     fn about_to_wait(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {

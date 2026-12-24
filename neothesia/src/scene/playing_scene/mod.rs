@@ -12,7 +12,7 @@ use self::top_bar::TopBar;
 
 use super::{NuonRenderer, Scene};
 use crate::{
-    NeothesiaEvent, context::Context, render::WaterfallRenderer, scene::MouseToMidiEventState,
+    NeothesiaEvent, context::Context, render::WaterfallRenderer, scene::piano_input::PianoInput,
     song::Song, utils::window::WinitEvent,
 };
 
@@ -48,7 +48,7 @@ pub struct PlayingScene {
     toast_manager: ToastManager,
 
     nuon: nuon::Ui,
-    mouse_to_midi_state: MouseToMidiEventState,
+    piano_input: PianoInput,
 
     deduced_chord_name: String,
 
@@ -128,7 +128,7 @@ impl PlayingScene {
             toast_manager: ToastManager::default(),
 
             nuon: nuon::Ui::new(),
-            mouse_to_midi_state: MouseToMidiEventState::default(),
+            piano_input: PianoInput::default(),
             deduced_chord_name: String::new(),
 
             top_bar: TopBar::new(),
@@ -217,8 +217,8 @@ impl Scene for PlayingScene {
         self.rewind_controller = RewindController::None;
         self.player.pause();
         self.keyboard.release_all();
-        self.mouse_to_midi_state = Default::default();
-        self.nuon = nuon::Ui::new();
+        self.piano_input = Default::default();
+        self.nuon.cancel_input();
     }
 
     #[cfg(target_os = "android")]
@@ -323,7 +323,7 @@ impl Scene for PlayingScene {
 
     fn window_event(&mut self, ctx: &mut Context, event: &WindowEvent) {
         self.rewind_controller
-            .handle_window_event(ctx, event, &mut self.player);
+            .handle_window_event(event, &mut self.player);
 
         if self.rewind_controller.is_rewinding() {
             self.keyboard.reset_notes();
@@ -340,12 +340,20 @@ impl Scene for PlayingScene {
 
         handle_settings_input(ctx, &mut self.toast_manager, &mut self.waterfall, event);
         super::handle_pc_keyboard_to_midi_event(ctx, event);
-        super::handle_mouse_to_midi_event(
-            &mut self.keyboard,
-            &mut self.mouse_to_midi_state,
-            ctx,
-            event,
-        );
+        if self.piano_input.handle(&self.keyboard, ctx, event) {
+            return;
+        }
+        match event {
+            WindowEvent::Touch(t) if t.phase == winit::event::TouchPhase::Started => {
+                let pos = t.location.to_logical::<f32>(ctx.window_state.scale_factor);
+                self.top_bar.touch_visible = Some(pos.y < 85.0 || !self.top_bar.is_expanded);
+            }
+            WindowEvent::CursorMoved { .. } => self.top_bar.touch_visible = None,
+            WindowEvent::Focused(false) if self.rewind_controller.is_mouse_rewinding() => {
+                self.rewind_controller.stop_rewind(&mut self.player);
+            }
+            _ => {}
+        }
 
         if event.window_resized() || event.scale_factor_changed() {
             self.resize(ctx)

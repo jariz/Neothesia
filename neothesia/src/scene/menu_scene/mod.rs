@@ -25,7 +25,10 @@ use winit::{
 use crate::{NeothesiaEvent, context::Context, icons, locals, scene::Scene, song::Song};
 use midi_file::midly::MidiMessage;
 
-use super::NuonRenderer;
+use super::{
+    NuonRenderer,
+    piano_input::{PianoArea, PianoInput},
+};
 
 type MsgFn = Box<dyn FnOnce(&mut UiState, &mut Context)>;
 
@@ -88,7 +91,9 @@ pub struct MenuScene {
 
     quad_pipeline: QuadRenderer,
     nuon: nuon::Ui,
-    touch: Option<touch::MenuTouch>,
+    touches: Vec<touch::MenuTouch>,
+    preview: Option<PianoArea>,
+    piano_input: PianoInput,
 
     midi_input_state: MidiInputState,
 }
@@ -122,7 +127,9 @@ impl MenuScene {
 
             quad_pipeline,
             nuon: nuon::Ui::new(),
-            touch: None,
+            touches: Vec::new(),
+            preview: None,
+            piano_input: PianoInput::default(),
             midi_input_state: MidiInputState::default(),
         }
     }
@@ -143,11 +150,16 @@ impl MenuScene {
 
         let mut nuon = std::mem::replace(&mut self.nuon, nuon::Ui::new());
 
-        match self.state.current() {
+        let page = *self.state.current();
+        match page {
             Page::Exit => self.exit_page_ui(ctx, &mut nuon),
             Page::Main => self.main_page_ui(ctx, &mut nuon),
             Page::Settings => self.settings_page_ui(ctx, &mut nuon),
             Page::TrackSelection => self.tracks_page_ui(ctx, &mut nuon),
+        }
+        if self.state.current() != &page {
+            self.cancel_input(ctx);
+            nuon.cancel_input();
         }
 
         if self
@@ -342,14 +354,14 @@ impl MenuScene {
 }
 
 impl Scene for MenuScene {
-    fn go_back(&mut self, _ctx: &mut Context) -> bool {
+    fn go_back(&mut self, ctx: &mut Context) -> bool {
         if self.nuon.dismiss_popup() {
             return true;
         }
         if self.state.current() == &Page::Main {
             return false;
         }
-        self.cancel_touch();
+        self.cancel_input(ctx);
         self.state.go_back();
         true
     }
@@ -390,13 +402,26 @@ impl Scene for MenuScene {
         self.nuon_renderer.render(rpass);
     }
 
-    fn touch_event(&mut self, ctx: &Context, touch: &winit::event::Touch) -> bool {
-        self.handle_touch(&ctx.window_state, touch)
-    }
-
     fn window_event(&mut self, ctx: &mut Context, event: &WindowEvent) {
         if matches!(event, WindowEvent::Focused(false)) {
-            self.cancel_touch();
+            self.cancel_input(ctx);
+        }
+        if let Some(area) = &self.preview
+            && self
+                .piano_input
+                .handle_area(area, &ctx.window_state, event, |message| {
+                    ctx.output_manager
+                        .connection()
+                        .midi_event(0.into(), message);
+                })
+        {
+            return;
+        }
+        if let WindowEvent::Touch(touch) = event
+            && matches!(self.state.current(), Page::Settings | Page::TrackSelection)
+        {
+            self.handle_touch(&ctx.window_state, touch);
+            return;
         }
 
         if let WindowEvent::MouseWheel { delta, .. } = event {
@@ -421,16 +446,8 @@ impl Scene for MenuScene {
             }
         }
 
-        if event.cursor_moved() {
-            self.nuon.mouse_move(
-                ctx.window_state.cursor_logical_position.x,
-                ctx.window_state.cursor_logical_position.y,
-            );
-        } else if event.left_mouse_pressed() {
-            self.nuon.mouse_down();
-        } else if event.left_mouse_released() {
-            self.nuon.mouse_up();
-        } else if event.back_mouse_pressed() || event.key_pressed(Key::Named(NamedKey::Escape)) {
+        super::handle_nuon_window_event(&mut self.nuon, event, ctx);
+        if event.back_mouse_pressed() || event.key_pressed(Key::Named(NamedKey::Escape)) {
             if !self.go_back(ctx) {
                 self.state.go_to(Page::Exit);
             }

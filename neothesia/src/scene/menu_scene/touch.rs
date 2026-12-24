@@ -1,11 +1,12 @@
 use nuon::{Point, Ui};
 use winit::event::{Touch, TouchPhase};
 
-use super::{MenuScene, Page};
-use crate::utils::window::WindowState;
+use super::MenuScene;
+use crate::{context::Context, utils::window::WindowState};
 
 pub(super) struct MenuTouch {
-    id: u64,
+    id: nuon::Id,
+    start: Point,
     last: Point,
     gesture: Gesture,
 }
@@ -27,68 +28,70 @@ impl MenuTouch {
             self.gesture = if delta.y.abs() > delta.x.abs() {
                 Gesture::Scroll
             } else {
-                ui.mouse_down();
+                ui.touch_start(self.id, self.start);
                 Gesture::Drag
             };
         }
         if matches!(self.gesture, Gesture::Scroll) {
-            ui.pan(delta.y);
+            ui.pan_at(self.start, delta.y);
         } else {
-            ui.mouse_move(pos.x, pos.y);
+            ui.touch_move(self.id, pos);
         }
         self.last = pos;
     }
 }
 
 impl MenuScene {
-    pub(super) fn handle_touch(&mut self, window: &WindowState, touch: &Touch) -> bool {
+    pub(super) fn handle_touch(&mut self, window: &WindowState, touch: &Touch) {
         let location = touch.location.to_logical::<f32>(window.scale_factor);
         let pos = Point::new(location.x, location.y);
-        let Some(active) = &mut self.touch else {
-            if !matches!(self.state.current(), Page::Settings | Page::TrackSelection) {
-                return false;
-            }
-            if touch.phase == TouchPhase::Started {
-                self.nuon.mouse_move(pos.x, pos.y);
-                let gesture = if pos.x >= window.logical_size.width - nuon::SCROLLBAR_WIDTH {
-                    self.nuon.mouse_down();
-                    Gesture::Drag
-                } else {
-                    Gesture::Pending
-                };
-                self.touch = Some(MenuTouch {
-                    id: touch.id,
-                    last: pos,
-                    gesture,
-                });
-            }
-            return true;
-        };
-        if active.id != touch.id {
-            return true;
+        let id = nuon::Id::hash((touch.device_id, touch.id));
+        if touch.phase == TouchPhase::Started {
+            let gesture = if pos.x >= window.logical_size.width - nuon::SCROLLBAR_WIDTH {
+                self.nuon.touch_start(id, pos);
+                Gesture::Drag
+            } else {
+                Gesture::Pending
+            };
+            self.touches.push(MenuTouch {
+                id,
+                start: pos,
+                last: pos,
+                gesture,
+            });
+            return;
         }
+        let Some(index) = self.touches.iter().position(|t| t.id == id) else {
+            return;
+        };
+        let active = &mut self.touches[index];
         match touch.phase {
             TouchPhase::Started => {}
             TouchPhase::Moved => active.moved(&mut self.nuon, pos),
             TouchPhase::Ended => {
                 active.moved(&mut self.nuon, pos);
                 if matches!(active.gesture, Gesture::Pending) {
-                    self.nuon.mouse_down();
+                    self.nuon.touch_start(id, active.start);
                 }
-                self.nuon.mouse_up();
-                self.touch = None;
+                self.nuon.touch_end(id, pos);
+                self.touches.swap_remove(index);
             }
-            TouchPhase::Cancelled => self.cancel_touch(),
+            TouchPhase::Cancelled => {
+                self.nuon.touch_cancel(id);
+                self.touches.swap_remove(index);
+            }
         }
-        true
     }
 
-    pub(super) fn cancel_touch(&mut self) {
-        if let Some(touch) = self.touch.take() {
-            // Release outside the controls without pulling a horizontal slider to zero.
-            self.nuon.mouse_move(touch.last.x, -1.0);
-            self.nuon.mouse_up();
-        }
+    pub(super) fn cancel_input(&mut self, ctx: &Context) {
+        self.touches.clear();
+        self.nuon.cancel_input();
+        self.preview = None;
+        self.piano_input.release_all(|message| {
+            ctx.output_manager
+                .connection()
+                .midi_event(0.into(), message);
+        });
     }
 }
 
@@ -112,7 +115,8 @@ mod tests {
         };
         ui.mouse_move(50.0, 70.0);
         let mut touch = MenuTouch {
-            id: 1,
+            id: 1.into(),
+            start: Point::new(50.0, 70.0),
             last: Point::new(50.0, 70.0),
             gesture: Gesture::Pending,
         };

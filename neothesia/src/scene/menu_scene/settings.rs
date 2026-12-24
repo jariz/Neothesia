@@ -798,49 +798,25 @@ impl super::MenuScene {
             range,
         );
 
-        let mut build_key = |ui: &mut nuon::Ui, key: &Key| {
+        let build_key = |ui: &mut nuon::Ui, key: &Key| {
             let note = layout.range.start() + key.id() as u8;
             let x = key.x();
             let y = 0.0;
             let width = key.width();
             let height = key.height();
 
-            let event = nuon::click_area(format!("settings-preview-key-{note}"))
-                .pos(key.x(), 0.0)
-                .size(key.width(), key.height())
-                .build(ui);
-
-            if event.is_press_start() {
-                ctx.output_manager.connection().midi_event(
-                    0.into(),
-                    midi_file::midly::MidiMessage::NoteOn {
-                        key: note.into(),
-                        vel: 100.into(),
-                    },
-                );
-                self.midi_input_state.note_on(note);
-            }
-            if event.is_press_end() {
-                ctx.output_manager.connection().midi_event(
-                    0.into(),
-                    midi_file::midly::MidiMessage::NoteOff {
-                        key: note.into(),
-                        vel: 0.into(),
-                    },
-                );
-                self.midi_input_state.note_off(note);
-            }
-
             nuon::quad()
                 .pos(x, y)
                 .size(width, height)
-                .color(if self.midi_input_state.is_pressed(note) {
-                    [122, 104, 168, 255]
-                } else if key.kind().is_sharp() {
-                    [0, 0, 0, 255]
-                } else {
-                    [0; 4]
-                })
+                .color(
+                    if self.midi_input_state.is_pressed(note) || self.piano_input.is_pressed(note) {
+                        [122, 104, 168, 255]
+                    } else if key.kind().is_sharp() {
+                        [0, 0, 0, 255]
+                    } else {
+                        [0; 4]
+                    },
+                )
                 .build(ui);
         };
 
@@ -871,6 +847,11 @@ impl super::MenuScene {
                     .build(ui);
             }
         }
+        self.preview = Some(super::PianoArea {
+            layout,
+            origin: ui.translation_stack.offset(),
+            clip: ui.layers.current_scissor_rect(),
+        });
     }
 }
 

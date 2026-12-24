@@ -1,10 +1,9 @@
 pub mod freeplay;
 pub mod menu_scene;
+mod piano_input;
 pub mod playing_scene;
 
-use crate::{
-    NeothesiaEvent, context::Context, scene::playing_scene::Keyboard, utils::window::WinitEvent,
-};
+use crate::{NeothesiaEvent, context::Context, utils::window::WinitEvent};
 use midi_file::midly::MidiMessage;
 use neothesia_core::render::{
     Image, ImageIdentifier, ImageRenderer, QuadRenderer, TextRenderer, glyphon,
@@ -12,7 +11,7 @@ use neothesia_core::render::{
 use std::{collections::HashMap, time::Duration};
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
-    event::{ElementState, KeyEvent, WindowEvent},
+    event::{ElementState, KeyEvent, TouchPhase, WindowEvent},
     keyboard::{KeyCode, PhysicalKey},
 };
 
@@ -27,10 +26,6 @@ pub trait Scene {
     }
     fn update(&mut self, ctx: &mut Context, delta: Duration);
     fn render<'pass>(&'pass mut self, rpass: &mut wgpu_jumpstart::RenderPass<'pass>);
-    /// Return true to consume a touch before the mouse fallback.
-    fn touch_event(&mut self, _ctx: &Context, _touch: &winit::event::Touch) -> bool {
-        false
-    }
     fn window_event(&mut self, _ctx: &mut Context, _event: &WindowEvent) {}
     fn midi_event(&mut self, _ctx: &mut Context, _channel: u8, _message: &MidiMessage) {}
 }
@@ -119,96 +114,6 @@ pub fn handle_pc_keyboard_to_midi_event(ctx: &mut Context, event: &WindowEvent) 
         .ok();
 }
 
-#[derive(Default, Debug)]
-struct MouseToMidiEventState {
-    mouse_key_press: Option<u8>,
-}
-
-fn handle_mouse_to_midi_event(
-    keyboard: &mut Keyboard,
-    state: &mut MouseToMidiEventState,
-    ctx: &Context,
-    event: &WindowEvent,
-) {
-    if !(event.left_mouse_pressed() || event.left_mouse_released() || event.cursor_moved()) {
-        return;
-    }
-
-    fn cancel_mouse_key_press(state: &mut MouseToMidiEventState, ctx: &Context) {
-        let Some(key) = state.mouse_key_press else {
-            return;
-        };
-
-        state.mouse_key_press = None;
-
-        let message = MidiMessage::NoteOff {
-            key: key.into(),
-            vel: 0.into(),
-        };
-        ctx.proxy
-            .send_event(NeothesiaEvent::MidiInput {
-                channel: 0,
-                message,
-            })
-            .ok();
-    }
-
-    let bbox = nuon::Rect::new(
-        (keyboard.pos().x, keyboard.pos().y).into(),
-        (keyboard.layout().width, keyboard.layout().height).into(),
-    );
-    let mouse_pos = nuon::Point::new(
-        ctx.window_state.cursor_logical_position.x,
-        ctx.window_state.cursor_logical_position.y,
-    );
-
-    if !bbox.contains(mouse_pos) || !ctx.window_state.left_mouse_btn {
-        cancel_mouse_key_press(state, ctx);
-        return;
-    }
-
-    let sharp = keyboard
-        .layout()
-        .keys
-        .iter()
-        .filter(|key| key.kind().is_sharp());
-    let neutral = keyboard
-        .layout()
-        .keys
-        .iter()
-        .filter(|key| key.kind().is_neutral());
-
-    for key in sharp.chain(neutral) {
-        let pos = nuon::Point::new(key.x(), keyboard.pos().y);
-        let size = nuon::Size::from(key.size());
-        let rect = nuon::Rect::new(pos, size);
-        if !rect.contains(mouse_pos) {
-            continue;
-        }
-
-        let key = keyboard.layout().range.start() + key.id() as u8;
-
-        if Some(key) == state.mouse_key_press {
-            return;
-        }
-
-        cancel_mouse_key_press(state, ctx);
-        state.mouse_key_press = Some(key);
-
-        let message = MidiMessage::NoteOn {
-            key: key.into(),
-            vel: 100.into(),
-        };
-        ctx.proxy
-            .send_event(NeothesiaEvent::MidiInput {
-                channel: 0,
-                message,
-            })
-            .ok();
-        return;
-    }
-}
-
 struct NuonLayer {
     quad_renderer: QuadRenderer,
     text_renderer: TextRenderer,
@@ -260,7 +165,21 @@ impl NuonRenderer {
 }
 
 fn handle_nuon_window_event(nuon: &mut nuon::Ui, event: &WindowEvent, ctx: &Context) {
-    if event.cursor_moved() {
+    if let WindowEvent::Touch(touch) = event {
+        let id = (touch.device_id, touch.id);
+        let pos = touch
+            .location
+            .to_logical::<f32>(ctx.window_state.scale_factor);
+        let pos = nuon::Point::new(pos.x, pos.y);
+        match touch.phase {
+            TouchPhase::Started => nuon.touch_start(id, pos),
+            TouchPhase::Moved => nuon.touch_move(id, pos),
+            TouchPhase::Ended => nuon.touch_end(id, pos),
+            TouchPhase::Cancelled => nuon.touch_cancel(id),
+        }
+    } else if matches!(event, WindowEvent::Focused(false)) {
+        nuon.cancel_input();
+    } else if event.cursor_moved() {
         nuon.mouse_move(
             ctx.window_state.cursor_logical_position.x,
             ctx.window_state.cursor_logical_position.y,
