@@ -73,7 +73,7 @@ jobs:
         run: gh release upload ${{github.ref_name}} neothesia-cli-windows.zip
 
   build_macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
 
     env:
       MACOSX_DEPLOYMENT_TARGET: 10.12
