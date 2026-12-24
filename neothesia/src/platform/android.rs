@@ -1,6 +1,9 @@
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Result, anyhow};
@@ -17,7 +20,34 @@ use winit::{
     },
 };
 
-static EVENTS: OnceLock<EventLoopProxy<crate::NeothesiaEvent>> = OnceLock::new();
+use crate::{
+    NeothesiaEvent,
+    context::Context,
+    song::{MidiImport, Song, load_midi_file},
+    utils::{BoxFuture, noop_waker_ref},
+};
+
+static EVENTS: OnceLock<EventLoopProxy<NeothesiaEvent>> = OnceLock::new();
+// A VIEW launch can arrive before android_main has even created the event loop.
+static OPEN_MIDI: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_requestOpenMidi(
+    _env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+) {
+    OPEN_MIDI.store(true, Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_interruptPlayback(
+    _env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+) {
+    if let Some(proxy) = EVENTS.get() {
+        let _ = proxy.send_event(NeothesiaEvent::Interrupted);
+    }
+}
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_requestBack(
@@ -25,7 +55,76 @@ extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_reques
     _class: jni::sys::jclass,
 ) {
     if let Some(proxy) = EVENTS.get() {
-        let _ = proxy.send_event(crate::NeothesiaEvent::Back);
+        let _ = proxy.send_event(NeothesiaEvent::Back);
+    }
+}
+
+#[derive(Default)]
+pub struct AndroidState {
+    audio_focus: bool,
+    incoming: Option<BoxFuture<MidiImport>>,
+}
+
+impl AndroidState {
+    pub fn set_audio_focus(&mut self, ctx: &Context, active: bool) {
+        if self.audio_focus == active {
+            return;
+        }
+        self.audio_focus = active;
+        if let Err(err) = ctx.documents.with_activity(|env, activity| {
+            env.call_method(
+                activity,
+                jni_str!("setAudioFocus"),
+                jni_sig!("(Z)V"),
+                &[active.into()],
+            )?;
+            Ok(())
+        }) {
+            log::error!("Could not update audio focus: {err:#}");
+        }
+    }
+
+    pub fn check_incoming(&mut self, ctx: &mut Context) {
+        if self.incoming.is_none() && OPEN_MIDI.swap(false, Ordering::Acquire) {
+            let documents = ctx.documents.clone();
+            self.incoming = Some(Box::pin(async move {
+                let Some(path) = documents.request(Request::View).await? else {
+                    return Ok(None);
+                };
+                load_midi_file(path).await
+            }));
+        }
+        let Some(future) = &mut self.incoming else {
+            return;
+        };
+        let mut task = std::task::Context::from_waker(noop_waker_ref());
+        let std::task::Poll::Ready(result) = future.as_mut().poll(&mut task) else {
+            return;
+        };
+        self.incoming = None;
+        match result {
+            Ok(Some((file, path))) => {
+                ctx.config.set_last_opened_song(Some(path));
+                let _ = ctx
+                    .proxy
+                    .send_event(NeothesiaEvent::MainMenu(Some(Song::new(file))));
+            }
+            Ok(None) => return,
+            Err(err) => {
+                log::error!("Could not open MIDI file: {err:#}");
+                let _ = ctx.documents.with_activity(|env, activity| {
+                    let message = env.new_string(crate::locals::menu::open_failed())?;
+                    env.call_method(
+                        activity,
+                        jni_str!("showError"),
+                        jni_sig!("(Ljava/lang/String;)V"),
+                        &[(&message).into()],
+                    )?;
+                    Ok(())
+                });
+            }
+        }
+        ctx.finish_import();
     }
 }
 
@@ -86,6 +185,7 @@ pub struct Documents(AndroidApp);
 
 enum Request {
     Midi,
+    View,
     SoundFont,
     Recording(midi_file::midly::Smf<'static>),
 }
@@ -114,6 +214,7 @@ impl Documents {
     async fn request(self, request: Request) -> Result<Option<PathBuf>> {
         crate::utils::task::thread::spawn("document-picker".into(), move || match request {
             Request::Midi => self.pick_document("midi", &[]),
+            Request::View => self.pick_document("view", &[]),
             Request::SoundFont => {
                 let Some(path) = self.pick_document("sf2", &[])? else {
                     return Ok(None);
@@ -133,16 +234,22 @@ impl Documents {
         .map_err(|_| anyhow!("Document worker failed"))?
     }
 
-    fn pick_document(&self, kind: &str, bytes: &[u8]) -> Result<Option<PathBuf>> {
+    fn with_activity<T>(&self, f: impl FnOnce(&mut jni::Env, &JObject) -> Result<T>) -> Result<T> {
         JavaVM::singleton()?.attach_current_thread(|env| {
             let raw = self.0.activity_as_ptr() as jni::sys::jobject;
             // SAFETY: AndroidApp owns the global activity reference for the duration of this call.
             let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+            f(env, activity.as_ref())
+        })
+    }
+
+    fn pick_document(&self, kind: &str, bytes: &[u8]) -> Result<Option<PathBuf>> {
+        self.with_activity(|env, activity| {
             let kind = env.new_string(kind)?;
             let recording = env.byte_array_from_slice(bytes)?;
             let result = env
                 .call_method(
-                    activity.as_ref(),
+                    activity,
                     jni_str!("pickDocument"),
                     jni_sig!("(Ljava/lang/String;[B)Ljava/lang/String;"),
                     &[(&kind).into(), (&recording).into()],

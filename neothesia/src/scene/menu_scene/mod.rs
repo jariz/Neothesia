@@ -182,7 +182,7 @@ impl MenuScene {
         let win_w = ctx.window_state.logical_size.width;
         let win_h = ctx.window_state.logical_size.height;
 
-        let btn_w = 320.0;
+        let btn_w = 320.0_f32.min((win_w - 25.0) / 2.0);
         let btn_h = 50.0;
         let btn_gap = 5.0;
 
@@ -228,53 +228,57 @@ impl MenuScene {
         let win_w = ctx.window_state.logical_size.width;
         let win_h = ctx.window_state.logical_size.height;
 
-        let w = 450.0;
-        let h = 80.0;
-        let gap = 10.0;
+        // Keep the entire button stack above the song and playback controls.
+        let available = (win_h - 80.0).max(0.0);
+        let scale = (available / 450.0).min(1.0);
+        let w = 450.0_f32.min(win_w - 32.0);
+        let h = (80.0 * scale).max(48.0);
+        let gap = 10.0 * scale;
+        let post_logo_gap = 40.0 * scale * scale;
+        let buttons_h = 3.0 * h + 2.0 * gap + post_logo_gap;
+        let logo_h = (118.0 * scale)
+            .min((win_w - 32.0) * 118.0 / 650.0)
+            .min(available - buttons_h - 12.0)
+            .max(0.0);
+        let logo_w = logo_h * 650.0 / 118.0;
+        let top = (win_h / 5.0).min((available - buttons_h - logo_h) * 0.55);
 
-        let logo_w = 650.0;
-        let logo_h = 118.0;
-        let post_logo_gap = 40.0;
+        nuon::translate().x(win_w / 2.0).y(top).build(ui, |ui| {
+            nuon::image(self.logo)
+                .x(-logo_w / 2.0)
+                .size(logo_w, logo_h)
+                .build(ui);
 
-        nuon::translate()
-            .x(win_w / 2.0)
-            .y(win_h / 5.0)
-            .build(ui, |ui| {
-                nuon::image(self.logo)
-                    .x(-logo_w / 2.0)
-                    .size(logo_w, logo_h)
-                    .build(ui);
+            nuon::translate()
+                .x(-w / 2.0)
+                .y(logo_h + post_logo_gap)
+                .build(ui, |ui| {
+                    if neo_btn()
+                        .size(w, h)
+                        .label(locals::menu::select_file())
+                        .build(ui)
+                    {
+                        self.futures
+                            .push(open_midi_file_picker(&mut self.state, ctx));
+                    }
 
-                nuon::translate()
-                    .x(-w / 2.0)
-                    .y(logo_h + post_logo_gap)
-                    .build(ui, |ui| {
-                        if neo_btn()
-                            .size(w, h)
-                            .label(locals::menu::select_file())
-                            .build(ui)
-                        {
-                            self.futures
-                                .push(open_midi_file_picker(&mut self.state, ctx));
-                        }
+                    nuon::translate().y(h + gap).add_to_current(ui);
 
-                        nuon::translate().y(h + gap).add_to_current(ui);
+                    if neo_btn()
+                        .size(w, h)
+                        .label(locals::menu::settings())
+                        .build(ui)
+                    {
+                        self.state.go_to(Page::Settings);
+                    }
 
-                        if neo_btn()
-                            .size(w, h)
-                            .label(locals::menu::settings())
-                            .build(ui)
-                        {
-                            self.state.go_to(Page::Settings);
-                        }
+                    nuon::translate().y(h + gap).add_to_current(ui);
 
-                        nuon::translate().y(h + gap).add_to_current(ui);
-
-                        if neo_btn().size(w, h).label(locals::menu::exit()).build(ui) {
-                            self.state.go_back();
-                        }
-                    });
-            });
+                    if neo_btn().size(w, h).label(locals::menu::exit()).build(ui) {
+                        self.state.go_back();
+                    }
+                });
+        });
 
         nuon::translate().x(0.0).y(win_h).build(ui, |ui| {
             let gap = 10.0;

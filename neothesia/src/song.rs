@@ -1,6 +1,24 @@
+use std::path::PathBuf;
+
 use midi_file::MidiTrack;
 
 use crate::context::Context;
+
+pub type MidiImport = anyhow::Result<Option<(midi_file::MidiFile, PathBuf)>>;
+
+pub async fn load_midi_file(path: PathBuf) -> MidiImport {
+    log::info!("File path = {path:?}");
+
+    let thread = crate::utils::task::thread::spawn("midi-loader".into(), move || {
+        let midi = midi_file::MidiFile::new(&path).map_err(anyhow::Error::msg)?;
+        Ok(Some((midi, path)))
+    });
+
+    thread
+        .join()
+        .await
+        .map_err(|_| anyhow::anyhow!("MIDI loader failed"))?
+}
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum PlayerConfig {

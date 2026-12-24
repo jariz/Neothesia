@@ -19,6 +19,12 @@ use winit::{
 pub trait Scene {
     /// Returns false at the root of the navigation stack.
     fn go_back(&mut self, ctx: &mut Context) -> bool;
+    #[cfg(target_os = "android")]
+    fn interrupt(&mut self, _ctx: &Context) {}
+    #[cfg(target_os = "android")]
+    fn needs_audio_focus(&self) -> bool {
+        false
+    }
     fn update(&mut self, ctx: &mut Context, delta: Duration);
     fn render<'pass>(&'pass mut self, rpass: &mut wgpu_jumpstart::RenderPass<'pass>);
     /// Return true to consume a touch before the mouse fallback.

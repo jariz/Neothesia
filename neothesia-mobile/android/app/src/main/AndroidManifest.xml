@@ -7,13 +7,28 @@
         <activity
             android:name=".NeothesiaActivity"
             android:enableOnBackInvokedCallback="true"
+            android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|density|uiMode"
             android:exported="true">
+            <!-- Android 16 otherwise ignores sensorLandscape on large screens. -->
+            <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
             <meta-data android:name="android.app.lib_name" android:value="neothesia" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="audio/midi" />
+                <data android:mimeType="audio/mid" />
+                <data android:mimeType="audio/x-midi" />
+                <data android:mimeType="audio/sp-midi" />
+                <data android:mimeType="application/midi" />
+                <data android:mimeType="application/x-midi" />
             </intent-filter>
         </activity>
     </application>

@@ -3,6 +3,9 @@ package com.github.polymeilex.neothesia;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.database.Cursor;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,7 +13,9 @@ import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
+import android.widget.Toast;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -20,27 +25,84 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class NeothesiaActivity extends NativeActivity {
     private static native void requestBack();
+    private static native void interruptPlayback();
+    private static native void requestOpenMidi();
+    private final AtomicReference<Uri> incomingMidi = new AtomicReference<>();
+    private final AudioFocusRequest audioFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener(change -> {
+                if (change < 0) interruptPlayback();
+            }).build();
 
     @Override
     protected void onCreate(Bundle state) {
+        // NativeActivity loads the library for the NDK. JNI also needs it
+        // associated with this class loader to resolve our callbacks.
+        System.loadLibrary("neothesia");
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            openMidi(getIntent());
+        }
         super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 33) {
-            // NativeActivity loads the library for the NDK, but JNI also needs it
-            // associated with this class loader to resolve requestBack.
-            System.loadLibrary("neothesia");
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, NeothesiaActivity::requestBack);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openMidi(intent);
+    }
+
+    private void openMidi(Intent intent) {
+        Uri uri = intent.getData();
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && uri != null
+                && "content".equals(uri.getScheme())) {
+            incomingMidi.set(uri);
+            requestOpenMidi();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        interruptPlayback();
+        super.onPause();
+    }
+
+    // Called from Rust only when entering or leaving active practice.
+    public void setAudioFocus(boolean active) {
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (active) {
+            if (audio.requestAudioFocus(audioFocus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                interruptPlayback();
+            }
+        } else {
+            audio.abandonAudioFocusRequest(audioFocus);
         }
     }
 
     private static final int DOCUMENT_REQUEST = 1;
     private CompletableFuture<Uri> pendingDocument;
 
+    public void showError(String message) {
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+    }
+
     // Called via JNI on a Rust worker. Only the activity launch and result run on the UI thread.
     public String pickDocument(String kind, byte[] recording) throws Exception {
+        if (kind.equals("view")) {
+            Uri uri = incomingMidi.getAndSet(null);
+            return uri == null ? null : importDocument(uri, "midi");
+        }
         Intent intent;
         if (kind.equals("recording")) {
             intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -137,6 +199,7 @@ public final class NeothesiaActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        setAudioFocus(false);
         if (pendingDocument != null) pendingDocument.complete(null);
         super.onDestroy();
     }

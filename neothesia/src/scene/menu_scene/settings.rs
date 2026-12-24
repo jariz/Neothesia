@@ -380,7 +380,7 @@ impl super::MenuScene {
         });
 
         let margin_top = 40.0;
-        let body_w = 650.0;
+        let body_w = 650.0_f32.min(win_w - 24.0);
 
         nuon::scroll("settings_scroll")
             .scissor_size(win_w, (win_h - bottom_bar_h).max(0.0))

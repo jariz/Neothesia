@@ -59,6 +59,8 @@ pub struct FreeplayScene {
     recorder: FreeplayRecorder,
     recorder_status: RecorderStatus,
     preview: Option<Preview>,
+    #[cfg(target_os = "android")]
+    playing_live: bool,
 
     context: std::task::Context<'static>,
     futures: Vec<BoxFuture<MsgFn>>,
@@ -113,6 +115,8 @@ impl FreeplayScene {
             recorder: FreeplayRecorder::default(),
             recorder_status: RecorderStatus::default(),
             preview: None,
+            #[cfg(target_os = "android")]
+            playing_live: false,
 
             context: std::task::Context::from_waker(noop_waker_ref()),
             futures: Vec::new(),
@@ -190,6 +194,27 @@ impl FreeplayScene {
 }
 
 impl Scene for FreeplayScene {
+    #[cfg(target_os = "android")]
+    fn interrupt(&mut self, ctx: &Context) {
+        self.playing_live = false;
+        recorder::interrupt(self, ctx);
+        self.keyboard.release_all();
+        for key in 0..=127 {
+            self.live_waterfall.note_off(key);
+        }
+        self.mouse_to_midi_state = Default::default();
+        self.nuon = nuon::Ui::new();
+    }
+
+    #[cfg(target_os = "android")]
+    fn needs_audio_focus(&self) -> bool {
+        self.playing_live
+            || self
+                .preview
+                .as_ref()
+                .is_some_and(|preview| !preview.player.is_paused())
+    }
+
     fn go_back(&mut self, ctx: &mut Context) -> bool {
         ctx.output_manager.connection().stop_all();
         let _ = ctx
@@ -289,6 +314,10 @@ impl Scene for FreeplayScene {
         self.keyboard.user_midi_event(message);
         match message {
             MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
+                #[cfg(target_os = "android")]
+                {
+                    self.playing_live = true;
+                }
                 self.live_waterfall
                     .note_on(channel, key.as_int(), vel.as_int());
             }

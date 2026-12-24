@@ -212,6 +212,20 @@ impl PlayingScene {
 }
 
 impl Scene for PlayingScene {
+    #[cfg(target_os = "android")]
+    fn interrupt(&mut self, _ctx: &Context) {
+        self.rewind_controller = RewindController::None;
+        self.player.pause();
+        self.keyboard.release_all();
+        self.mouse_to_midi_state = Default::default();
+        self.nuon = nuon::Ui::new();
+    }
+
+    #[cfg(target_os = "android")]
+    fn needs_audio_focus(&self) -> bool {
+        !self.player.is_paused() || self.rewind_controller.is_rewinding()
+    }
+
     fn go_back(&mut self, ctx: &mut Context) -> bool {
         let _ = ctx
             .proxy

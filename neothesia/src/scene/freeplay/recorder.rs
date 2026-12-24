@@ -115,7 +115,7 @@ pub struct FreeplayRecorder {
 }
 
 pub struct Preview {
-    player: MidiPlayer,
+    pub(super) player: MidiPlayer,
     waterfall: WaterfallRenderer,
     note_labels: Option<NoteLabels>,
 }
@@ -490,6 +490,15 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
             handle_discard_click(scene);
         }
         Msg::None => {}
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn interrupt(scene: &mut FreeplayScene, ctx: &Context) {
+    if scene.recorder.is_recording() {
+        handle_record_click(scene, ctx);
+    } else if let Some(preview) = &mut scene.preview {
+        preview.player.pause();
     }
 }
 

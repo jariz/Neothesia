@@ -38,6 +38,8 @@ pub enum NeothesiaEvent {
     MainMenu(Option<song::Song>),
     #[cfg(target_os = "android")]
     Back,
+    #[cfg(target_os = "android")]
+    Interrupted,
     MidiInput {
         /// The MIDI channel that this message is associated with.
         channel: u8,
@@ -53,6 +55,8 @@ struct Neothesia {
     // We are dropping surface last, because of some wgpu internal ref-counting errors that cause libwayland crasch
     surface: Option<Surface>,
     is_occluded: bool,
+    #[cfg(target_os = "android")]
+    android: platform::AndroidState,
 }
 
 impl Neothesia {
@@ -68,7 +72,17 @@ impl Neothesia {
             surface: Some(surface),
             game_scene: Box::new(game_scene),
             is_occluded: false,
+            #[cfg(target_os = "android")]
+            android: Default::default(),
         }
+    }
+
+    #[cfg(target_os = "android")]
+    fn interrupt(&mut self) {
+        self.context.window_state.left_mouse_btn = false;
+        self.game_scene.interrupt(&self.context);
+        self.context.output_manager.connection().stop_all();
+        self.android.set_audio_focus(&self.context, false);
     }
 
     fn window_event(
@@ -80,6 +94,8 @@ impl Neothesia {
         self.context.window_state.window_event(event);
 
         match event {
+            #[cfg(target_os = "android")]
+            WindowEvent::Focused(false) => self.interrupt(),
             // Windows sets size to 0 on minimise
             WindowEvent::Resized(ps) if ps.width > 0 && ps.height > 0 => {
                 if let Some(surface) = &mut self.surface {
@@ -157,6 +173,8 @@ impl Neothesia {
     ) {
         match event {
             #[cfg(target_os = "android")]
+            NeothesiaEvent::Interrupted => self.interrupt(),
+            #[cfg(target_os = "android")]
             NeothesiaEvent::Back => {
                 if !self.game_scene.go_back(&mut self.context)
                     && let Err(err) = platform::move_to_background(event_loop)
@@ -177,6 +195,10 @@ impl Neothesia {
                 self.game_scene = Box::new(to);
             }
             NeothesiaEvent::MidiInput { channel, message } => {
+                #[cfg(target_os = "android")]
+                if self.surface.is_none() || !self.context.window_state.focused {
+                    return;
+                }
                 // Apply user velocity range
                 let message = match message {
                     MidiMessage::NoteOn { key, vel } => MidiMessage::NoteOn {
@@ -207,6 +229,14 @@ impl Neothesia {
         self.context.fps_ticker.tick();
 
         self.game_scene.update(&mut self.context, delta);
+        #[cfg(target_os = "android")]
+        {
+            self.android.check_incoming(&mut self.context);
+            self.android.set_audio_focus(
+                &self.context,
+                self.context.window_state.focused && self.game_scene.needs_audio_focus(),
+            );
+        }
     }
 
     fn recreate_surface(&mut self) {
@@ -366,7 +396,7 @@ impl ApplicationHandler<NeothesiaEvent> for NeothesiaBootstrap {
         // Android invalidates the native window before the next resume.
         if let Some(app) = &mut self.0 {
             app.surface = None;
-            app.context.output_manager.connection().stop_all();
+            app.interrupt();
             app.context.config.save();
         }
     }

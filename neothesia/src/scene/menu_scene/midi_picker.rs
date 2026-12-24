@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::{
     context::Context,
     scene::menu_scene::{MsgFn, import_file},
-    song::Song,
+    song::{Song, load_midi_file},
     utils::BoxFuture,
 };
 
@@ -46,18 +46,4 @@ fn on_midi_file_loaded(
 ) {
     ctx.config.set_last_opened_song(Some(path));
     data.song = Some(Song::new(midi));
-}
-
-async fn load_midi_file(path: PathBuf) -> anyhow::Result<Option<(midi_file::MidiFile, PathBuf)>> {
-    log::info!("File path = {path:?}");
-
-    let thread = crate::utils::task::thread::spawn("midi-loader".into(), move || {
-        let midi = midi_file::MidiFile::new(&path).map_err(anyhow::Error::msg)?;
-        Ok(Some((midi, path)))
-    });
-
-    thread
-        .join()
-        .await
-        .map_err(|_| anyhow::anyhow!("MIDI loader failed"))?
 }
