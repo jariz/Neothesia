@@ -11,10 +11,10 @@ use midi_file::midly::{
 use neothesia_core::render::{NoteLabels, WaterfallRenderer};
 
 use crate::{
-    NeothesiaEvent,
     context::Context,
     icons, locals,
     scene::{
+        Scene,
         freeplay::{FreeplayScene, on_async},
         playing_scene::{Keyboard, midi_player::MidiPlayer},
     },
@@ -478,9 +478,7 @@ pub fn update_preview_ui(scene: &mut FreeplayScene, ctx: &mut Context) {
             seek_preview_to_cursor(scene, ctx);
         }
         Msg::GoBack => {
-            ctx.proxy
-                .send_event(NeothesiaEvent::MainMenu(scene.song.clone()))
-                .ok();
+            scene.go_back(ctx);
         }
         Msg::Record => {
             handle_record_click(scene, ctx);

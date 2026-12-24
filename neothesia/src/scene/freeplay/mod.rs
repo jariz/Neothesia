@@ -190,6 +190,14 @@ impl FreeplayScene {
 }
 
 impl Scene for FreeplayScene {
+    fn go_back(&mut self, ctx: &mut Context) -> bool {
+        ctx.output_manager.connection().stop_all();
+        let _ = ctx
+            .proxy
+            .send_event(NeothesiaEvent::MainMenu(self.song.clone()));
+        true
+    }
+
     fn update(&mut self, ctx: &mut Context, delta: Duration) {
         self.quad_renderer_bg.clear();
         self.quad_renderer_fg.clear();
@@ -258,9 +266,8 @@ impl Scene for FreeplayScene {
         }
 
         if event.back_mouse_pressed() || event.key_released(Key::Named(NamedKey::Escape)) {
-            ctx.proxy
-                .send_event(NeothesiaEvent::MainMenu(self.song.clone()))
-                .ok();
+            self.go_back(ctx);
+            return;
         }
 
         if event.key_released(Key::Named(NamedKey::Space)) && self.preview.is_some() {

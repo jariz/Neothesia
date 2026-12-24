@@ -5,10 +5,12 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -20,6 +22,20 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 public final class NeothesiaActivity extends NativeActivity {
+    private static native void requestBack();
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) {
+            // NativeActivity loads the library for the NDK, but JNI also needs it
+            // associated with this class loader to resolve requestBack.
+            System.loadLibrary("neothesia");
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, NeothesiaActivity::requestBack);
+        }
+    }
+
     private static final int DOCUMENT_REQUEST = 1;
     private CompletableFuture<Uri> pendingDocument;
 

@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use anyhow::{Result, anyhow};
 use jni::{
@@ -8,11 +11,39 @@ use jni::{
 };
 use neothesia_core::utils::resources;
 use winit::{
-    event_loop::{ActiveEventLoop, EventLoop},
+    event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
     platform::android::{
         ActiveEventLoopExtAndroid, EventLoopBuilderExtAndroid, activity::AndroidApp,
     },
 };
+
+static EVENTS: OnceLock<EventLoopProxy<crate::NeothesiaEvent>> = OnceLock::new();
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_github_polymeilex_neothesia_NeothesiaActivity_requestBack(
+    _env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+) {
+    if let Some(proxy) = EVENTS.get() {
+        let _ = proxy.send_event(crate::NeothesiaEvent::Back);
+    }
+}
+
+pub fn move_to_background(event_loop: &ActiveEventLoop) -> Result<()> {
+    let app = event_loop.android_app();
+    JavaVM::singleton()?.attach_current_thread(|env| {
+        let raw = app.activity_as_ptr() as jni::sys::jobject;
+        // SAFETY: the active event loop keeps the Activity's global reference alive.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        env.call_method(
+            activity.as_ref(),
+            jni_str!("moveTaskToBack"),
+            jni_sig!("(Z)Z"),
+            &[true.into()],
+        )?;
+        Ok(())
+    })
+}
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
@@ -31,6 +62,7 @@ fn android_main(app: AndroidApp) {
         .with_android_app(app)
         .build()
         .unwrap();
+    let _ = EVENTS.set(event_loop.create_proxy());
     crate::run_app(event_loop);
 }
 

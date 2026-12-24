@@ -414,7 +414,11 @@ impl Ui {
     /// A pan moves the scroll container, even over controls that consume wheel input.
     pub fn pan(&mut self, delta: f32) {
         self.pan_delta += delta;
-        self.open_popup = None;
+        self.dismiss_popup();
+    }
+
+    pub fn dismiss_popup(&mut self) -> bool {
+        self.open_popup.take().is_some()
     }
 
     pub fn mouse_down(&mut self) {

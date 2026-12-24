@@ -338,6 +338,18 @@ impl MenuScene {
 }
 
 impl Scene for MenuScene {
+    fn go_back(&mut self, _ctx: &mut Context) -> bool {
+        if self.nuon.dismiss_popup() {
+            return true;
+        }
+        if self.state.current() == &Page::Main {
+            return false;
+        }
+        self.cancel_touch();
+        self.state.go_back();
+        true
+    }
+
     #[profiling::function]
     fn update(&mut self, ctx: &mut Context, delta: Duration) {
         self.quad_pipeline.clear();
@@ -414,18 +426,17 @@ impl Scene for MenuScene {
             self.nuon.mouse_down();
         } else if event.left_mouse_released() {
             self.nuon.mouse_up();
-        } else if event.back_mouse_pressed() {
-            self.state.go_back();
+        } else if event.back_mouse_pressed() || event.key_pressed(Key::Named(NamedKey::Escape)) {
+            if !self.go_back(ctx) {
+                self.state.go_to(Page::Exit);
+            }
+            return;
         }
 
         match self.state.current() {
             Page::Exit => {
                 if event.key_pressed(Key::Named(NamedKey::Enter)) {
                     ctx.proxy.send_event(NeothesiaEvent::Exit).unwrap();
-                }
-
-                if event.key_pressed(Key::Named(NamedKey::Escape)) {
-                    self.state.go_back();
                 }
             }
             Page::Main => {
@@ -436,10 +447,6 @@ impl Scene for MenuScene {
 
                 if event.key_pressed(Key::Named(NamedKey::Enter)) {
                     state::play(&self.state, ctx)
-                }
-
-                if event.key_pressed(Key::Named(NamedKey::Escape)) {
-                    self.state.go_back();
                 }
 
                 if event.key_pressed(Key::Character("s")) {
@@ -454,18 +461,10 @@ impl Scene for MenuScene {
                     state::freeplay(&self.state, ctx);
                 }
             }
-            Page::Settings => {
-                if event.key_pressed(Key::Named(NamedKey::Escape)) {
-                    self.state.go_back();
-                }
-            }
+            Page::Settings => {}
             Page::TrackSelection => {
                 if event.key_pressed(Key::Named(NamedKey::Enter)) {
                     state::play(&self.state, ctx);
-                }
-
-                if event.key_pressed(Key::Named(NamedKey::Escape)) {
-                    self.state.go_back();
                 }
             }
         }

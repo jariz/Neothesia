@@ -212,6 +212,13 @@ impl PlayingScene {
 }
 
 impl Scene for PlayingScene {
+    fn go_back(&mut self, ctx: &mut Context) -> bool {
+        let _ = ctx
+            .proxy
+            .send_event(NeothesiaEvent::MainMenu(Some(self.player.song().clone())));
+        true
+    }
+
     #[profiling::function]
     fn update(&mut self, ctx: &mut Context, delta: Duration) {
         self.quad_renderer_bg.clear();
@@ -309,9 +316,8 @@ impl Scene for PlayingScene {
         }
 
         if event.back_mouse_pressed() || event.key_released(Key::Named(NamedKey::Escape)) {
-            ctx.proxy
-                .send_event(NeothesiaEvent::MainMenu(Some(self.player.song().clone())))
-                .ok();
+            self.go_back(ctx);
+            return;
         }
 
         if event.key_released(Key::Named(NamedKey::Space)) {

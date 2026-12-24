@@ -36,6 +36,8 @@ pub enum NeothesiaEvent {
     FreePlay(Option<song::Song>),
     /// Go to main menu scene
     MainMenu(Option<song::Song>),
+    #[cfg(target_os = "android")]
+    Back,
     MidiInput {
         /// The MIDI channel that this message is associated with.
         channel: u8,
@@ -93,6 +95,15 @@ impl Neothesia {
             WindowEvent::KeyboardInput { .. } => {
                 use winit::keyboard::Key;
 
+                // Android 13+ can deliver both the key and the system Back callback.
+                #[cfg(target_os = "android")]
+                if event.key_released(Key::Named(NamedKey::BrowserBack))
+                    && winit::platform::android::activity::AndroidApp::sdk_version() < 33
+                {
+                    self.user_event(event_loop, NeothesiaEvent::Back);
+                    return;
+                }
+
                 let modifiers = self.context.window_state.modifiers_state;
 
                 if event.key_released(Key::Named(NamedKey::F11))
@@ -145,6 +156,14 @@ impl Neothesia {
         event: NeothesiaEvent,
     ) {
         match event {
+            #[cfg(target_os = "android")]
+            NeothesiaEvent::Back => {
+                if !self.game_scene.go_back(&mut self.context)
+                    && let Err(err) = platform::move_to_background(event_loop)
+                {
+                    log::error!("Could not background the app: {err}");
+                }
+            }
             NeothesiaEvent::Play(song) => {
                 let to = playing_scene::PlayingScene::new(&mut self.context, song);
                 self.game_scene = Box::new(to);
