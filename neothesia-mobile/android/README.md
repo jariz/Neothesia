@@ -58,6 +58,10 @@ sdkmanager emulator 'system-images;android-36;default;arm64-v8a'
 avdmanager create avd -n Neothesia_Tablet -d pixel_tablet -k 'system-images;android-36;default;arm64-v8a'
 ```
 
+For the emulator toolbar's **Back** button to work, set `hw.keyboard=yes`
+in `~/.android/avd/Neothesia_Tablet.avd/config.ini` while the emulator is
+off. Cold boot the tablet if it has already run with the keyboard disabled.
+
 From `neothesia-mobile/android/`, `./gradlew assembleDebug` produces `app/build/outputs/apk/debug/app-debug.apk`
 for ARM64. Use `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64` to include x86_64.
 For Rust logs, run `adb logcat -s Neothesia android-activity`.
