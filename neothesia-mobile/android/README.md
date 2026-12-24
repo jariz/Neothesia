@@ -12,11 +12,11 @@ Start the ARM64 tablet in one terminal:
 ~/Library/Android/sdk/emulator/emulator -avd Neothesia_Tablet
 ```
 
-Once Android has booted, open `android/` in Android Studio and press **Run**,
+Once Android has booted, open `neothesia-mobile/android/` in Android Studio and press **Run**,
 or install from the repository root in another terminal:
 
 ```sh
-cd android
+cd neothesia-mobile/android
 ./gradlew installDebug
 ```
 
@@ -41,7 +41,7 @@ and destination. Cancelling the picker keeps the take available to save again.
 
 Install JDK 21, rustup with stable Rust, and Google's Android SDK command-line
 tools. Set `ANDROID_HOME` to the SDK root or set `sdk.dir` in the untracked
-`android/local.properties`.
+`neothesia-mobile/android/local.properties`.
 
 ```sh
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -58,7 +58,7 @@ sdkmanager emulator 'system-images;android-36;default;arm64-v8a'
 avdmanager create avd -n Neothesia_Tablet -d pixel_tablet -k 'system-images;android-36;default;arm64-v8a'
 ```
 
-From `android/`, `./gradlew assembleDebug` produces `app/build/outputs/apk/debug/app-debug.apk`
+From `neothesia-mobile/android/`, `./gradlew assembleDebug` produces `app/build/outputs/apk/debug/app-debug.apk`
 for ARM64. Use `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64` to include x86_64.
 For Rust logs, run `adb logcat -s Neothesia android-activity`.
 

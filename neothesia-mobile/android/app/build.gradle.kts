@@ -5,7 +5,7 @@ plugins {
 val minApi = 29
 val ndkRevision = "29.0.14206865"
 val abis = providers.gradleProperty("abis").orElse("arm64-v8a").get().split(",")
-val projectRoot = rootDir.parentFile
+val projectRoot = rootDir.resolve("../..").canonicalFile
 
 android {
     namespace = "com.github.polymeilex.neothesia"
