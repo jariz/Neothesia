@@ -9,12 +9,6 @@ use neothesia_core::config::NoteNaming;
 use nuon::TextAlign;
 use piano_layout::Key;
 
-#[cfg(not(target_os = "android"))]
-use {
-    super::{MsgFn, UiState, on_async},
-    crate::utils::BoxFuture,
-};
-
 #[derive(Default, Debug, Clone)]
 pub enum RangeDetection {
     #[default]
@@ -577,7 +571,6 @@ impl super::MenuScene {
         if is_synth {
             spacer(ui);
 
-            #[cfg(not(target_os = "android"))]
             nuon::settings_row()
                 .title(locals::settings::soundfont())
                 .subtitle(
@@ -589,11 +582,28 @@ impl super::MenuScene {
                         .unwrap_or_default(),
                 )
                 .body(|ui, row_w, row_h| {
-                    if setting_row_button(ui, row_w, row_h, locals::settings::select_file())
+                    let mut right = row_w;
+                    if ctx.config.has_custom_soundfont() {
+                        let width = 120.0;
+                        if button()
+                            .pos(right - width, nuon::center_y(row_h, 31.0))
+                            .size(width, 31.0)
+                            .label(locals::settings::reset())
+                            .build(ui)
+                        {
+                            ctx.config.set_soundfont_path(None);
+                            ctx.finish_import();
+                        }
+                        right -= width + 10.0;
+                    }
+                    if setting_row_button(ui, right, row_h, locals::settings::select_file())
                         .build(ui)
                     {
-                        self.futures
-                            .push(self::open_soundfont_picker(&mut self.state));
+                        self.futures.push(super::import_file(
+                            &mut self.state,
+                            ctx.documents.clone().pick_soundfont(),
+                            |font, _, ctx| ctx.config.set_soundfont_path(Some(font)),
+                        ));
                     }
                 })
                 .build(ui, rows);
@@ -927,15 +937,4 @@ pub fn update_range_end(
         }
         nuon::SettingsRowSpinResult::Idle => {}
     }
-}
-
-#[cfg(not(target_os = "android"))]
-pub fn open_soundfont_picker(data: &mut UiState) -> BoxFuture<MsgFn> {
-    data.is_loading = true;
-    on_async(crate::platform::pick_soundfont(), |res, data, ctx| {
-        if let Some(font) = res {
-            ctx.config.set_soundfont_path(Some(font.clone()));
-        }
-        data.is_loading = false;
-    })
 }

@@ -29,15 +29,28 @@ use super::NuonRenderer;
 
 type MsgFn = Box<dyn FnOnce(&mut UiState, &mut Context)>;
 
-fn on_async<T, Fut, FN>(future: Fut, f: FN) -> BoxFuture<MsgFn>
+fn import_file<T, Fut, FN>(data: &mut UiState, future: Fut, apply: FN) -> BoxFuture<MsgFn>
 where
     T: 'static,
-    Fut: Future<Output = T> + Send + 'static,
+    Fut: Future<Output = anyhow::Result<Option<T>>> + Send + 'static,
     FN: FnOnce(T, &mut UiState, &mut Context) + Send + 'static,
 {
+    data.is_loading = true;
+    data.file_error = None;
     Box::pin(async {
         let res = future.await;
-        let f: MsgFn = Box::new(move |data, ctx| f(res, data, ctx));
+        let f: MsgFn = Box::new(move |data, ctx| {
+            data.is_loading = false;
+            match res {
+                Ok(Some(file)) => apply(file, data, ctx),
+                Ok(None) => return,
+                Err(err) => {
+                    log::error!("Could not open file: {err:#}");
+                    data.file_error = Some(std::time::Instant::now());
+                }
+            }
+            ctx.finish_import();
+        });
         f
     })
 }
@@ -135,6 +148,31 @@ impl MenuScene {
             Page::Main => self.main_page_ui(ctx, &mut nuon),
             Page::Settings => self.settings_page_ui(ctx, &mut nuon),
             Page::TrackSelection => self.tracks_page_ui(ctx, &mut nuon),
+        }
+
+        if self
+            .state
+            .file_error
+            .is_some_and(|time| time.elapsed() < Duration::from_secs(4))
+        {
+            let size = ctx.window_state.logical_size;
+            nuon::layer().overlay(true).build(&mut nuon, |ui| {
+                let width = 400.0_f32.min(size.width);
+                let x = nuon::center_x(size.width, width);
+                let y = size.height - 125.0;
+                nuon::quad()
+                    .pos(x, y)
+                    .size(width, 44.0)
+                    .color([74, 68, 88])
+                    .border_radius([8.0; 4])
+                    .build(ui);
+                nuon::label()
+                    .pos(x, y)
+                    .size(width, 44.0)
+                    .text(locals::menu::open_failed())
+                    .text_justify(nuon::TextAlign::Center)
+                    .build(ui);
+            });
         }
 
         self.nuon = nuon;
@@ -391,7 +429,7 @@ impl Scene for MenuScene {
                 }
             }
             Page::Main => {
-                if event.key_pressed(Key::Named(NamedKey::Tab)) {
+                if !self.state.is_loading() && event.key_pressed(Key::Named(NamedKey::Tab)) {
                     self.futures
                         .push(open_midi_file_picker(&mut self.state, ctx));
                 }

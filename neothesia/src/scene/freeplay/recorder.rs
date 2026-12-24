@@ -536,19 +536,13 @@ fn handle_save_click(scene: &mut FreeplayScene, ctx: &Context) {
     };
 
     scene.futures.push(on_async(
-        crate::platform::recording_path(dir),
-        move |file, state, _ctx| {
-            let Some(file) = file else {
-                return;
-            };
-
-            match smf.save(&file) {
-                Ok(()) => {
-                    state.recorder_status = RecorderStatus::Saved(file);
-                }
-                Err(_) => {
-                    state.recorder_status = RecorderStatus::Error(RecorderError::Write);
-                }
+        ctx.documents.clone().save_recording(dir, smf),
+        |result, state, _ctx| match result {
+            Ok(Some(file)) => state.recorder_status = RecorderStatus::Saved(file),
+            Ok(None) => {}
+            Err(err) => {
+                log::error!("Could not save recording: {err:#}");
+                state.recorder_status = RecorderStatus::Error(RecorderError::Write);
             }
         },
     ));

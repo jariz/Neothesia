@@ -207,6 +207,10 @@ impl Config {
         self.synth.soundfont_path = soundfont_path;
     }
 
+    pub fn has_custom_soundfont(&self) -> bool {
+        self.synth.soundfont_path.is_some()
+    }
+
     pub fn output(&self) -> Option<&str> {
         self.devices.output.as_deref()
     }

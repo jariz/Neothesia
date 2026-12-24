@@ -46,17 +46,15 @@ pub mod menu {
         }
     }
 
-    #[cfg(target_os = "android")]
-    pub fn select_file() -> String {
+    pub fn open_failed() -> String {
         match LOCAL.as_str() {
-            "pl" => "Wczytaj przykładowy MIDI".into(),
-            "de" => "Demo-MIDI laden".into(),
-            "zh" => "加载示例 MIDI".into(),
-            _ => "Load demo MIDI".into(),
+            "pl" => "Nie można otworzyć pliku.".into(),
+            "de" => "Datei konnte nicht geöffnet werden.".into(),
+            "zh" => "无法打开文件。".into(),
+            _ => "Could not open the selected file.".into(),
         }
     }
 
-    #[cfg(not(target_os = "android"))]
     pub fn select_file() -> String {
         match LOCAL.as_str() {
             "pl" => "Wybierz plik".into(),
@@ -408,7 +406,6 @@ pub mod settings {
         }
     }
 
-    #[cfg(not(target_os = "android"))]
     pub fn soundfont() -> String {
         match LOCAL.as_str() {
             "pl" => "SoundFont".into(),
@@ -418,7 +415,15 @@ pub mod settings {
         }
     }
 
-    #[cfg(not(target_os = "android"))]
+    pub fn reset() -> String {
+        match LOCAL.as_str() {
+            "pl" => "Przywróć".into(),
+            "de" => "Zurücksetzen".into(),
+            "zh" => "重置".into(),
+            _ => "Reset".into(),
+        }
+    }
+
     pub fn select_file() -> String {
         match LOCAL.as_str() {
             "pl" => "Wybierz plik".into(),

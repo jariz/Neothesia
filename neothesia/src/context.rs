@@ -23,6 +23,7 @@ pub struct Context {
     pub output_manager: OutputManager,
     pub input_manager: InputManager,
     pub config: Config,
+    pub documents: crate::platform::Documents,
 
     pub proxy: EventLoopProxy<NeothesiaEvent>,
 
@@ -45,6 +46,7 @@ impl Context {
         window_state: WindowState,
         proxy: EventLoopProxy<NeothesiaEvent>,
         gpu: Gpu,
+        documents: crate::platform::Documents,
     ) -> Self {
         let transform_uniform = Uniform::new(
             &gpu.device,
@@ -53,6 +55,8 @@ impl Context {
         );
 
         let config = Config::new();
+        #[cfg(target_os = "android")]
+        crate::platform::clean_imports(&config);
 
         let text_renderer_factory = TextRendererFactory::new(&gpu);
         let quad_renderer_factory = QuadRendererFactory::new(&gpu, &transform_uniform);
@@ -69,11 +73,20 @@ impl Context {
             output_manager: Default::default(),
             input_manager: InputManager::new(proxy.clone()),
             config,
+            documents,
             proxy,
             frame_timestamp: std::time::Instant::now(),
 
             #[cfg(debug_assertions)]
             fps_ticker: Default::default(),
+        }
+    }
+
+    pub fn finish_import(&self) {
+        #[cfg(target_os = "android")]
+        {
+            self.config.save();
+            crate::platform::clean_imports(&self.config);
         }
     }
 

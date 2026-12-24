@@ -1658,6 +1658,7 @@ dependencies = [
  "env_logger",
  "fluidlite",
  "futures-channel",
+ "jni",
  "lilt",
  "log",
  "midi-file",

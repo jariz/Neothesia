@@ -335,7 +335,8 @@ impl ApplicationHandler<NeothesiaEvent> for NeothesiaBootstrap {
         ))
         .unwrap();
 
-        let ctx = Context::new(window, window_state, self.1.clone(), gpu);
+        let documents = platform::Documents::new(event_loop);
+        let ctx = Context::new(window, window_state, self.1.clone(), gpu, documents);
 
         let app = Neothesia::new(ctx, surface);
         self.0 = Some(app);

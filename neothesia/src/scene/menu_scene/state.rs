@@ -18,6 +18,7 @@ pub struct UiState {
     pub selected_input: Option<InputDescriptor>,
 
     pub is_loading: bool,
+    pub file_error: Option<std::time::Instant>,
 
     pub song: Option<Song>,
 
@@ -38,6 +39,7 @@ impl UiState {
             inputs: Vec::new(),
             selected_input: None,
             is_loading: false,
+            file_error: None,
             song,
 
             page_stack,

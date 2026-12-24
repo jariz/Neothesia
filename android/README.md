@@ -20,13 +20,22 @@ cd android
 ./gradlew installDebug
 ```
 
-Open Neothesia from the app drawer. Tap **Load demo MIDI**, then the play
-button at the bottom right. The demo
-uses `test.mid` and `default.sf2` from the repository. Recordings go to
-app-private storage. The Android document picker and external MIDI device
-testing are still pending.
-
 With multiple devices connected, select the target in Android Studio.
+Open Neothesia from the app drawer after installing with Gradle.
+
+## Files and recordings
+
+Drag a MIDI file from Finder onto the emulator to put it in **Downloads**.
+Tap **Select File** in Neothesia and choose a `.mid` or `.midi` file in
+Android's file picker. The play button is at the bottom right.
+
+With the built-in synth selected, use **Settings → SoundFont → Select File**
+to choose an `.sf2` bank. **Reset** restores the bundled `default.sf2`.
+Neothesia keeps private copies of the last song and selected SoundFont so
+they reopen offline. Select a file again to import changes to the original.
+
+In **Free Play**, stop recording and tap the save icon to choose a filename
+and destination. Cancelling the picker keeps the take available to save again.
 
 ## Toolchain for a new machine
 
