@@ -371,13 +371,14 @@ impl ApplicationHandler<NeothesiaEvent> for NeothesiaBootstrap {
             return;
         };
 
-        let mut on_event = |event: WindowEvent| {
-            app.window_event(event_loop, window_id, &event);
-        };
-
-        // Touch event to mouse event translation (temporary until we get touch support)
         if let WindowEvent::Touch(touch) = &event {
-            // TODO: What to do with touch.id? We somehow want to ignore multitouch
+            if app.game_scene.touch_event(&app.context, touch) {
+                return;
+            }
+
+            let mut on_event = |event: WindowEvent| {
+                app.window_event(event_loop, window_id, &event);
+            };
 
             match touch.phase {
                 TouchPhase::Started => {

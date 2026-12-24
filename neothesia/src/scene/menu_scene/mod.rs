@@ -9,6 +9,7 @@ mod neo_btn;
 use neo_btn::{neo_btn, neo_btn_icon};
 
 mod settings;
+mod touch;
 mod tracks;
 
 use std::{collections::HashSet, future::Future, time::Duration};
@@ -74,6 +75,7 @@ pub struct MenuScene {
 
     quad_pipeline: QuadRenderer,
     nuon: nuon::Ui,
+    touch: Option<touch::MenuTouch>,
 
     midi_input_state: MidiInputState,
 }
@@ -107,6 +109,7 @@ impl MenuScene {
 
             quad_pipeline,
             nuon: nuon::Ui::new(),
+            touch: None,
             midi_input_state: MidiInputState::default(),
         }
     }
@@ -333,7 +336,15 @@ impl Scene for MenuScene {
         self.nuon_renderer.render(rpass);
     }
 
+    fn touch_event(&mut self, ctx: &Context, touch: &winit::event::Touch) -> bool {
+        self.handle_touch(&ctx.window_state, touch)
+    }
+
     fn window_event(&mut self, ctx: &mut Context, event: &WindowEvent) {
+        if matches!(event, WindowEvent::Focused(false)) {
+            self.cancel_touch();
+        }
+
         if let WindowEvent::MouseWheel { delta, .. } = event {
             let y = match delta {
                 winit::event::MouseScrollDelta::LineDelta(_, y) => y * 60.0,

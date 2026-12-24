@@ -326,6 +326,7 @@ pub struct Ui {
     pointer_pos: Point,
     pointer_pos_delta: Point,
     scroll_delta: f32,
+    pan_delta: f32,
     pub mouse_pressed: bool,
     pub mouse_down: bool,
 
@@ -354,6 +355,7 @@ impl Ui {
             pointer_pos: Point::new(-1.0, -1.0),
             pointer_pos_delta: Point::new(0.0, 0.0),
             scroll_delta: 0.0,
+            pan_delta: 0.0,
             mouse_pressed: false,
             mouse_down: false,
             translation_stack: TranslationStack::default(),
@@ -409,6 +411,12 @@ impl Ui {
         self.scroll_delta += delta;
     }
 
+    /// A pan moves the scroll container, even over controls that consume wheel input.
+    pub fn pan(&mut self, delta: f32) {
+        self.pan_delta += delta;
+        self.open_popup = None;
+    }
+
     pub fn mouse_down(&mut self) {
         self.mouse_pressed = true;
         self.mouse_down = true;
@@ -426,6 +434,7 @@ impl Ui {
         self.mouse_pressed = false;
         self.pointer_pos_delta = Point::zero();
         self.scroll_delta = 0.0;
+        self.pan_delta = 0.0;
 
         if std::mem::take(&mut self.active_widget_is_still_alive) {
             // Active widget will overwrite this to true if it is still alive next frame
@@ -630,6 +639,8 @@ impl ScrollState {
     }
 }
 
+pub const SCROLLBAR_WIDTH: f32 = 10.0;
+
 #[derive(Debug, Clone)]
 pub struct Scroll {
     id: Id,
@@ -665,9 +676,11 @@ impl Scroll {
         //      └► └─────┘
 
         let mut state = *ui.data::<ScrollState>(self.id);
-        let scroll = state.value();
-
         self::layer().scissor_rect(self.rect).build(ui, |ui| {
+            if ui.layers.current().scissor_rect.contains(ui.pointer_pos) {
+                state.update(std::mem::take(&mut ui.pan_delta));
+            }
+            let scroll = state.value();
             let last = self::translate().y(-scroll).build(ui, build);
 
             let visible_h = self.rect.size.height;
@@ -685,7 +698,7 @@ impl Scroll {
             let mult = visible_h / full_h;
             let h = visible_h * mult;
 
-            let w = 10.0;
+            let w = SCROLLBAR_WIDTH;
 
             self::quad()
                 .y(0.0)
