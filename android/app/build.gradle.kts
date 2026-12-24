@@ -46,6 +46,7 @@ abstract class CargoBuild : Exec() {
 }
 
 val sdk = androidComponents.sdkComponents.sdkDirectory
+val cargoHome = providers.environmentVariable("CARGO_HOME").orElse("${System.getProperty("user.home")}/.cargo")
 androidComponents.onVariants { variant ->
     val name = variant.name
     val suffix = name.replaceFirstChar { it.uppercase() }
@@ -54,6 +55,10 @@ androidComponents.onVariants { variant ->
         outputs.upToDateWhen { false }
         workingDir(projectRoot)
         environment("ANDROID_NDK_HOME", sdk.get().dir("ndk/$ndkRevision").asFile)
+        // Android Studio may inherit a different Rust installation than the shell.
+        environment("PATH", "${cargoHome.get()}/bin${File.pathSeparator}${System.getenv("PATH")}")
+        environment("RUSTUP_TOOLCHAIN", System.getenv("RUSTUP_TOOLCHAIN") ?: "stable")
+        environment("CARGO_TARGET_DIR", projectRoot.resolve("target/android"))
         doFirst {
             commandLine("cargo", "ndk", "--platform", minApi, "-o", jniLibs.get().asFile)
             for (abi in abis) args("-t", abi)

@@ -98,8 +98,11 @@ jobs:
           targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-ndk --version 4.1.2 --locked
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-      - run: ABIS=arm64-v8a,x86_64 ./android/dev build
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865'
+      - run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a,x86_64
+        working-directory: android
       - uses: actions/upload-artifact@v7
         with:
           name: neothesia-android-debug
